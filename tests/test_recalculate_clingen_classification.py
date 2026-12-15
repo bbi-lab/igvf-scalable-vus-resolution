@@ -31,10 +31,15 @@ def test_classify_acmg_benign_rules():
     assert classify_acmg(["BM1", "BM2"]) == "VUS"  # not real codes, just unrecognized
 
 
-def test_classify_acmg_ba1_never_counts_as_standalone():
-    """BA1 maps to "Benign_Standalone" but the lookup checks "Benign_standalone"
-    (lowercase s) -- ported bug, preserved for parity with the notebook."""
-    assert classify_acmg(["BA1"]) == "VUS"
+def test_classify_acmg_ba1_is_standalone_benign():
+    """BA1 alone is Benign (see docs/clingen_reclassification_ba1_bug.md)."""
+    assert classify_acmg(["BA1"]) == "Benign"
+    assert classify_acmg(["BA1", "BS1", "BP1"]) == "Benign"
+    assert classify_acmg(["BA1", "PM2"]) == "Benign"
+
+
+def test_filter_and_recalculate_keeps_ba1():
+    assert filter_and_recalculate("BA1,BP4") == ("Benign", "BA1")
 
 
 def test_classify_acmg_empty_or_unrecognized_is_vus():

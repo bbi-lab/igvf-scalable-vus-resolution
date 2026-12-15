@@ -40,15 +40,15 @@ A candidate with no erepo match (empty segment) is treated as having no
 evidence and gets `VUS` / an empty evidence string, same as
 `filter_and_recalculate` on the notebook's `NaN` case.
 
-### A ported quirk: BA1 never counts as benign-standalone
+### BA1 correction
 
-The notebook's `classify_acmg` checks evidence strength against the literal
-string `"Benign_standalone"` (lowercase `s`), but its own evidence-code table
-maps `BA1` to `"Benign_Standalone"` (capital `S`). The comparison therefore
-never matches, so `BA1` alone never triggers the benign-standalone
-classification rule. This script preserves that behavior rather than fixing
-it, so its output matches the classifications already published from that
-notebook -- see `classify_acmg`'s docstring in the script.
+The notebook's `classify_acmg` never counted `BA1`, because of a
+case mismatch between its evidence-code table (`"Benign_Standalone"`) and
+the string it counted (`"Benign_standalone"`). The published
+classifications contain that error. This script originally kept it to
+match them; it now counts `BA1` as stand-alone benign evidence. See
+[`clingen_reclassification_ba1_bug.md`](clingen_reclassification_ba1_bug.md)
+for the details and the effect on the data.
 
 ## Usage
 

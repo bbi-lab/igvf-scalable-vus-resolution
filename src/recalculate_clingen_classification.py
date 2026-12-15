@@ -183,12 +183,11 @@ FUNCTIONAL_EVIDENCE_CODES = {
 def classify_acmg(evidence_codes):
     """Combine ACMG/AMP evidence-code strengths into a classification.
 
-    Ported verbatim from `classify_acmg` in the notebook cited in the module
-    docstring, including its `"Benign_standalone"` (lowercase `s`) lookup --
-    the dict maps BA1 to `"Benign_Standalone"`, so that comparison never
-    matches and BA1 never actually counts toward the benign-standalone rule.
-    Preserved here rather than "fixed" so this script's output matches the
-    classifications already published from that notebook.
+    Ported from `classify_acmg` in the notebook cited in the module
+    docstring. The notebook counted stand-alone benign evidence as
+    `"Benign_standalone"` (lowercase `s`) while its table maps BA1 to
+    `"Benign_Standalone"`, so BA1 never counted. That is corrected here; see
+    docs/clingen_reclassification_ba1_bug.md.
     """
     if not evidence_codes:
         return "VUS"
@@ -200,7 +199,7 @@ def classify_acmg(evidence_codes):
     pathogenic_moderate = strengths.count("Pathogenic_Moderate")
     pathogenic_supporting = strengths.count("Pathogenic_Supporting")
 
-    benign_standalone = strengths.count("Benign_standalone")
+    benign_standalone = strengths.count("Benign_Standalone")
     benign_strong = strengths.count("Benign_Strong")
     benign_moderate = strengths.count("Benign_Moderate")
     benign_supporting = strengths.count("Benign_Supporting")

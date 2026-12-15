@@ -180,6 +180,33 @@ def test_recalculate_row_empty_field_is_single_empty_candidate():
     assert recalculate_row("") == ("", "")
 
 
+def test_recalculate_row_record_without_met_codes_is_vus():
+    # ClinGen evaluated the first candidate but met no criteria; the second
+    # has no erepo record.
+    assert recalculate_row("|", "Uncertain Significance|") == ("VUS|", "|")
+
+
+def test_recalculate_row_misaligned_assertion_raises_value_error():
+    with pytest.raises(ValueError, match="different numbers"):
+        recalculate_row("PM2|PS1", "Uncertain Significance")
+
+
+def test_compute_updated_classifications_uses_assertion_column():
+    df = pd.DataFrame({"codes": ["PS1,PS2", "", ""], "assertion": ["Pathogenic", "Uncertain Significance", ""]})
+    classification, evidence = compute_updated_classifications(df, "codes", "assertion")
+    assert list(classification) == ["Pathogenic", "VUS", ""]
+    assert list(evidence) == ["PS1,PS2", "", ""]
+
+
+def test_compute_updated_classifications_missing_assertion_column_raises_value_error():
+    with pytest.raises(ValueError, match="assertion"):
+        compute_updated_classifications(pd.DataFrame({"codes": ["PM2"]}), "codes", "assertion")
+
+
+def test_assertion_agreement_record_without_met_codes_is_vus():
+    assert assertion_agreement(pd.Series([""]), pd.Series(["Uncertain Significance"])) == (1, 1)
+
+
 def test_compute_updated_classifications_missing_column_raises_value_error():
     df = pd.DataFrame({"other_col": ["PS1"]})
     with pytest.raises(ValueError, match="not found"):

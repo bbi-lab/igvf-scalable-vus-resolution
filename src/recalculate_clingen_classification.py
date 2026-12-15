@@ -213,7 +213,7 @@ def records_in_segment(segment):
     return records
 
 
-def filter_and_recalculate(evidence_segment):
+def filter_and_recalculate(evidence_segment, has_record=None):
     """Strip assay and predictor evidence and recompute the ACMG classification.
 
     Takes one DNA candidate's evidence-codes segment and returns
@@ -224,13 +224,17 @@ def filter_and_recalculate(evidence_segment):
     classification; if they disagree, it is VUS. The returned evidence lists
     each record's remaining codes, records separated by " ; ".
 
-    A candidate with no erepo record (empty segment) returns `("", "")`, so
-    it can't be mistaken for one that ClinGen evaluated and that
-    recalculates to VUS.
+    A segment with no evidence codes is VUS if the candidate has an erepo
+    record (`has_record`; ClinGen evaluated it but met no criteria) and
+    `("", "")` if it has none, so an unmatched candidate can't be mistaken
+    for one that recalculates to VUS. `has_record` defaults to whether the
+    segment is non-empty.
     """
+    if has_record is None:
+        has_record = bool(evidence_segment.strip())
     remaining, classifications = recalculate_records(evidence_segment)
     if not classifications:
-        return "", ""
+        return ("VUS" if has_record else ""), ""
     classification = classifications[0] if len(set(classifications)) == 1 else "VUS"
     return classification, " ; ".join(",".join(codes) for codes in remaining)
 
@@ -283,28 +287,54 @@ def assertion_agreement(evidence_series, assertion_series):
                 continue
             evaluated += 1
             _, classifications = recalculate_records(segment, strip=False)
-            agreeing += set(classifications) == assertions
+            agreeing += (set(classifications) or {"VUS"}) == assertions
     return agreeing, evaluated
 
 
-def recalculate_row(evidence_field):
-    """Apply `filter_and_recalculate` to each "|"-delimited DNA candidate."""
-    segments = evidence_field.split("|") if evidence_field else [""]
-    classifications, evidence = zip(*(filter_and_recalculate(segment) for segment in segments))
+def recalculate_row(evidence_field, assertion_field=None):
+    """Apply `filter_and_recalculate` to each "|"-delimited DNA candidate.
+
+    `assertion_field` is the row's erepo Assertion value, aligned with
+    `evidence_field` one segment per candidate; a non-empty assertion
+    segment marks a candidate as having an erepo record. Without it, a
+    candidate has a record if its evidence segment is non-empty.
+
+    Raises ValueError if the two fields have different numbers of segments.
+    """
+    segments = evidence_field.split("|")
+    if assertion_field is None:
+        has_records = [None] * len(segments)
+    else:
+        assertions = assertion_field.split("|")
+        if len(assertions) != len(segments):
+            raise ValueError(
+                f"Evidence codes {evidence_field!r} and assertion {assertion_field!r} "
+                "have different numbers of '|'-delimited candidates"
+            )
+        has_records = [bool(assertion.strip()) for assertion in assertions]
+    classifications, evidence = zip(
+        *(filter_and_recalculate(segment, has_record) for segment, has_record in zip(segments, has_records))
+    )
     return "|".join(classifications), "|".join(evidence)
 
 
-def compute_updated_classifications(df, evidence_codes_col):
+def compute_updated_classifications(df, evidence_codes_col, assertion_col=None):
     """Return (classification_series, evidence_series) for `df`.
 
-    Raises ValueError if `evidence_codes_col` isn't present in `df`.
-    """
-    if evidence_codes_col not in df.columns:
-        raise ValueError(f"Column {evidence_codes_col!r} not found in input")
+    `assertion_col`, if given, tells candidates with an erepo record but no
+    met evidence codes (VUS) from candidates with no record (blank); see
+    `recalculate_row`.
 
-    results = df[evidence_codes_col].apply(recalculate_row)
-    classification = results.apply(lambda r: r[0])
-    evidence = results.apply(lambda r: r[1])
+    Raises ValueError if a named column isn't present in `df`.
+    """
+    for col in (evidence_codes_col, assertion_col):
+        if col is not None and col not in df.columns:
+            raise ValueError(f"Column {col!r} not found in input")
+
+    assertions = df[assertion_col] if assertion_col is not None else [None] * len(df)
+    results = [recalculate_row(evidence, assertion) for evidence, assertion in zip(df[evidence_codes_col], assertions)]
+    classification = pd.Series([r[0] for r in results], index=df.index, dtype=object)
+    evidence = pd.Series([r[1] for r in results], index=df.index, dtype=object)
     return classification, evidence
 
 
@@ -335,18 +365,20 @@ def classification_counts(series, empty_label=None):
     "--classification-col",
     default=DEFAULT_ORIGINAL_CLASSIFICATION_COL,
     show_default=True,
-    help="Column with the unmodified erepo classification, for the stdout report's before/after breakdown",
+    help=(
+        "Column with the unmodified erepo classification: marks which candidates have an erepo record, "
+        "and feeds the stdout report's agreement check and before/after breakdown"
+    ),
 )
 def main(input, output, evidence_codes_col, classification_col):
     df = pd.read_csv(input, sep="\t", dtype=str, keep_default_na=False, engine="c")
 
     try:
-        df[CLASSIFICATION_COL], df[EVIDENCE_COL] = compute_updated_classifications(df, evidence_codes_col)
+        df[CLASSIFICATION_COL], df[EVIDENCE_COL] = compute_updated_classifications(
+            df, evidence_codes_col, classification_col
+        )
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
-
-    if classification_col not in df.columns:
-        raise click.ClickException(f"Column {classification_col!r} not found in input")
 
     click.echo(f"Recalculated ClinGen classification for {len(df)} row(s).")
     multi_record, disagreeing = multi_record_candidates(df[evidence_codes_col])

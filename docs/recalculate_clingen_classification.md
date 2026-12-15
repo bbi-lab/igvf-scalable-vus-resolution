@@ -44,8 +44,10 @@ all of a candidate's records give the same classification, that is the
 result; if they disagree, the candidate is `VUS`. The remaining evidence is
 written per record, separated by `" ; "`.
 
-A candidate with no erepo match (empty segment) gets an empty
-classification and an empty evidence string. (The notebook's
+A candidate with no erepo record (empty segment in the `--classification-col`
+Assertion column) gets an empty classification and an empty evidence
+string. A candidate with a record but no met evidence codes (ClinGen
+evaluated it and applied no criteria) gets `VUS`. (The notebook's
 `filter_and_recalculate` returned `VUS` for its `NaN` case, which made an
 unmatched variant look like one ClinGen had evaluated. Downstream filters
 keep only non-null, non-`VUS` values, so the change doesn't alter which
@@ -124,9 +126,13 @@ Before those counts it prints a check on the combining rules: with nothing
 stripped, how many candidates with an erepo assertion recalculate to
 ClinGen's own classification (for a candidate with several records, the
 set of recalculated classifications must equal the set of assertions). On
-the v2 step-17 file this is 4,446 of 4,950 (89.8%). Most disagreements
-come from VCEP-specific combining rules and expert judgement that Table 5
-doesn't capture, so the number is a regression check: a sudden drop points
-to new evidence-code spellings or a change in the erepo export. In both
+the v2 step-17 file this is 4,460 of 4,950 (90.1%). The 490 disagreeing
+candidates are 65 unique variants; 405 of the candidates are TP53 VCEP
+classifications, repeated across TP53 score sets. The most common pattern
+(162 candidates) is weak pathogenic evidence (e.g. PM2, PP4) alongside
+benign evidence: Table 5 gives Likely Benign, but the VCEP called it VUS.
+The disagreements reflect VCEP-specific handling of contradicting evidence,
+so treat the number as a regression check: a sudden drop points to new
+evidence-code spellings or a change in the erepo export. In both
 breakdowns a candidate with no erepo match (empty segment) is reported as
 `(no erepo match)` rather than lumped in with `VUS`.

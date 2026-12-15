@@ -76,6 +76,16 @@ CODE_CORRECTIONS = {
     "BP5_Stand": "BP5_Very",
 }
 
+# erepo "Assertion" values, lower-cased, -> `classify_acmg` classifications,
+# for the report's agreement check.
+ASSERTION_LABELS = {
+    "pathogenic": "Pathogenic",
+    "likely pathogenic": "Likely Pathogenic",
+    "uncertain significance": "VUS",
+    "likely benign": "Likely Benign",
+    "benign": "Benign",
+}
+
 # Criteria for functional-assay (PS3/BS3) and computational predictor
 # (PP3/BP4) evidence, stripped at any strength before reclassifying.
 ASSAY_AND_PREDICTOR_CRITERIA = {"PS3", "BS3", "PP3", "BP4"}
@@ -180,6 +190,11 @@ def classify_acmg(evidence_codes):
     return pathogenic or benign or "VUS"
 
 
+def _record_strings(segment):
+    """Split a segment into its erepo records' strings (see `records_in_segment`)."""
+    return [record.strip() for record in segment.replace(" | ", ";").split(";") if record.strip()]
+
+
 def records_in_segment(segment):
     """Split one DNA candidate's evidence segment into per-record code lists.
 
@@ -191,7 +206,7 @@ def records_in_segment(segment):
     duplicate records are collapsed.
     """
     records = []
-    for record in segment.replace(" | ", ";").split(";"):
+    for record in _record_strings(segment):
         codes = [code.strip() for code in record.split(",") if code.strip()]
         if codes and codes not in records:
             records.append(codes)
@@ -220,14 +235,15 @@ def filter_and_recalculate(evidence_segment):
     return classification, " ; ".join(",".join(codes) for codes in remaining)
 
 
-def recalculate_records(evidence_segment):
+def recalculate_records(evidence_segment, strip=True):
     """Return `(remaining_codes, classifications)`, one entry per erepo record.
 
     `remaining_codes[i]` is record i's codes with assay and predictor
-    evidence stripped; `classifications[i]` is `classify_acmg` of those codes.
+    evidence stripped (kept if `strip` is False); `classifications[i]` is
+    `classify_acmg` of those codes.
     """
     remaining = [
-        [code for code in codes if parse_evidence_code(code)[0] not in ASSAY_AND_PREDICTOR_CRITERIA]
+        [code for code in codes if not strip or parse_evidence_code(code)[0] not in ASSAY_AND_PREDICTOR_CRITERIA]
         for codes in records_in_segment(evidence_segment)
     ]
     return remaining, [classify_acmg(codes) for codes in remaining]
@@ -248,6 +264,27 @@ def multi_record_candidates(evidence_series):
                 multi_record += 1
                 disagreeing += len(set(classifications)) > 1
     return multi_record, disagreeing
+
+
+def assertion_agreement(evidence_series, assertion_series):
+    """Return `(agreeing, evaluated)` candidate counts for the report.
+
+    A check on `classify_acmg`: for each DNA candidate with an erepo
+    assertion (`evaluated`), classify each record's evidence with nothing
+    stripped and count the candidate as `agreeing` if the set of record
+    classifications equals the set of ClinGen's own assertions. Assertion
+    values not in `ASSERTION_LABELS` count as disagreeing.
+    """
+    agreeing = evaluated = 0
+    for evidence_field, assertion_field in zip(evidence_series, assertion_series):
+        for segment, assertion in zip(evidence_field.split("|"), assertion_field.split("|")):
+            assertions = {ASSERTION_LABELS.get(a.lower(), a) for a in _record_strings(assertion)}
+            if not assertions:
+                continue
+            evaluated += 1
+            _, classifications = recalculate_records(segment, strip=False)
+            agreeing += set(classifications) == assertions
+    return agreeing, evaluated
 
 
 def recalculate_row(evidence_field):
@@ -316,6 +353,13 @@ def main(input, output, evidence_codes_col, classification_col):
     click.echo(
         f"Candidates matched by more than one erepo record: {multi_record} "
         f"({disagreeing} with disagreeing recalculated classifications, set to VUS)."
+    )
+
+    agreeing, evaluated = assertion_agreement(df[evidence_codes_col], df[classification_col])
+    percent = f" ({agreeing / evaluated:.1%})" if evaluated else ""
+    click.echo(
+        f"Check: with all evidence kept, {agreeing} of {evaluated} candidates with an erepo "
+        f"assertion{percent} recalculate to ClinGen's own classification."
     )
 
     click.echo("By recalculated classification (assay and predictor evidence excluded):")

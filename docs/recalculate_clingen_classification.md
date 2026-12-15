@@ -118,6 +118,15 @@ prints per-candidate classification counts
 two ways: by the newly recomputed `Updated_Classification_ClinGen_repo`
 column, and by the unmodified `--classification-col` column (erepo's own
 `Assertion` field, before this script removes assay and predictor evidence) --
-letting you compare how many candidates moved between categories. In both
+letting you compare how many candidates moved between categories.
+
+Before those counts it prints a check on the combining rules: with nothing
+stripped, how many candidates with an erepo assertion recalculate to
+ClinGen's own classification (for a candidate with several records, the
+set of recalculated classifications must equal the set of assertions). On
+the v2 step-17 file this is 4,446 of 4,950 (89.8%). Most disagreements
+come from VCEP-specific combining rules and expert judgement that Table 5
+doesn't capture, so the number is a regression check: a sudden drop points
+to new evidence-code spellings or a change in the erepo export. In both
 breakdowns a candidate with no erepo match (empty segment) is reported as
 `(no erepo match)` rather than lumped in with `VUS`.

@@ -5,6 +5,7 @@ from click.testing import CliRunner
 from src.recalculate_clingen_classification import (
     CLASSIFICATION_COL,
     EVIDENCE_COL,
+    assertion_agreement,
     classify_acmg,
     compute_updated_classifications,
     filter_and_recalculate,
@@ -122,6 +123,31 @@ def test_multi_record_candidates():
     assert multi_record_candidates(series) == (2, 1)
 
 
+def test_assertion_agreement():
+    evidence = pd.Series(
+        [
+            "PS1,PS2,PS3|BA1",  # Pathogenic agrees; Benign vs. asserted Likely Benign disagrees
+            "PM2,PM1,PM5 ; PM2_Supporting,PM1,PM5",  # records LP and VUS, asserted LP and VUS
+            "PM2|",  # VUS agrees (any case); second candidate has no erepo record
+            "PS1,PS2",  # unknown assertion label disagrees
+        ]
+    )
+    assertions = pd.Series(
+        [
+            "Pathogenic|Likely Benign",
+            "Likely Pathogenic ; Uncertain Significance",
+            "Uncertain significance|",
+            "Conflicting",
+        ]
+    )
+    assert assertion_agreement(evidence, assertions) == (3, 5)
+
+
+def test_assertion_agreement_keeps_assay_and_predictor_evidence():
+    # PS3 counts here: ClinGen's own assertion was made with it.
+    assert assertion_agreement(pd.Series(["PS1,PS3"]), pd.Series(["Pathogenic"])) == (1, 1)
+
+
 def test_filter_and_recalculate_strips_assay_and_predictor_evidence():
     classification, evidence = filter_and_recalculate("PM2,PS3,PP3,BP4")
     assert evidence == "PM2"
@@ -201,6 +227,7 @@ def test_main_cli_writes_expected_columns(tmp_path):
     out = pd.read_csv(output_path, sep="\t", dtype=str, keep_default_na=False)
     assert list(out[CLASSIFICATION_COL]) == ["Pathogenic", "VUS"]
     assert list(out[EVIDENCE_COL]) == ["PS1,PS2", ""]
+    assert "2 of 2 candidates with an erepo assertion (100.0%)" in result.output
 
 
 def test_main_cli_missing_column_is_click_exception(tmp_path):

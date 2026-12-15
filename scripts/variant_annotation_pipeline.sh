@@ -368,11 +368,11 @@ log_step 17 "Simplified consequence"
 "$CVFG_PROJECT_DIR/src/scripts/run_annotate_simplified_consequence.sh" /work/data/cvfg_variants.16.tsv /work/data/cvfg_variants.17.tsv
 }
 
-# Step 18: Recalculate ClinGen classification without functional-assay evidence
+# Step 18: Recalculate ClinGen classification without assay or predictor evidence
 # (Dockerized, from the CVFG pillar project -- see
 # src/scripts/run_recalculate_clingen_classification.sh there).
 step_18() {
-log_step 18 "Recalculate ClinGen classification without functional-assay evidence"
+log_step 18 "Recalculate ClinGen classification without assay or predictor evidence"
 "$CVFG_PROJECT_DIR/src/scripts/run_recalculate_clingen_classification.sh" /work/data/cvfg_variants.17.tsv /work/data/cvfg_variants.18.tsv
 }
 

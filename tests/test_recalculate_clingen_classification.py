@@ -122,7 +122,7 @@ def test_multi_record_candidates():
     assert multi_record_candidates(series) == (2, 1)
 
 
-def test_filter_and_recalculate_strips_functional_evidence():
+def test_filter_and_recalculate_strips_assay_and_predictor_evidence():
     classification, evidence = filter_and_recalculate("PM2,PS3,PP3,BP4")
     assert evidence == "PM2"
     assert classification == "VUS"

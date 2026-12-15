@@ -2,15 +2,16 @@
 
 `src/recalculate_clingen_classification.py` adds two columns to a CVFG
 variants TSV, recomputing each row's ClinGen Evidence Repository (erepo)
-classification after discarding functional-assay evidence codes:
+classification after discarding functional-assay and computational
+predictor evidence codes:
 
 | Column | Description |
 |---|---|
 | `Updated_Classification_ClinGen_repo` | ACMG/AMP classification recomputed from the remaining evidence codes |
 | `Updated_Evidence Codes_ClinGen_repo` | The remaining evidence codes themselves (comma-separated) -- what the classification was computed from |
 
-"Functional-assay evidence codes" means PS3 and BS3 (functional studies) and
-PP3 and BP4 (computational/predictor evidence), including their
+These are PS3 and BS3 (functional studies) and PP3 and BP4 (computational
+predictor evidence), including their
 `_Supporting`/`_Moderate`/`_Strong`/`_Very_Strong` strength variants -- so the
 recomputed classification reflects clinical/population evidence only.
 
@@ -31,9 +32,8 @@ That notebook worked from a flat erepo dump -- one row per classification,
 evidence codes as a single comma-separated string. `annotate_erepo.py`
 instead produces a **pipe-delimited** column, aligned one segment per
 `mapped_hgvs_c` DNA candidate (the same convention `flag_variants.py`'s
-`Flag` column uses). This script applies the ported logic independently to
-each candidate's segment and re-joins the two results with `|` in the same
-order.
+`Flag` column uses). This script recalculates each candidate's segment
+independently and re-joins the two results with `|` in the same order.
 
 When a segment holds evidence from more than one matching erepo record
 (e.g. two expert panels classified the same variant), `annotate_erepo.py`
@@ -71,8 +71,8 @@ including:
 Codes are parsed into criterion and strength rather than looked up in a
 fixed table. An unrecognized code, or a criterion applied twice in one
 record, stops the script with an error instead of being silently ignored.
-Functional evidence is stripped by criterion (PS3, BS3, PP3, BP4) at any
-strength.
+Assay and predictor evidence is stripped by criterion (PS3, BS3, PP3, BP4)
+at any strength.
 
 See [`clingen_reclassification_ba1_bug.md`](clingen_reclassification_ba1_bug.md)
 for each error, its history, and its effect on the data.
@@ -117,7 +117,7 @@ recalculated classifications disagreed (and so were set to `VUS`). It then
 prints per-candidate classification counts
 two ways: by the newly recomputed `Updated_Classification_ClinGen_repo`
 column, and by the unmodified `--classification-col` column (erepo's own
-`Assertion` field, before this script's functional-assay filtering) --
+`Assertion` field, before this script removes assay and predictor evidence) --
 letting you compare how many candidates moved between categories. In both
 breakdowns a candidate with no erepo match (empty segment) is reported as
 `(no erepo match)` rather than lumped in with `VUS`.

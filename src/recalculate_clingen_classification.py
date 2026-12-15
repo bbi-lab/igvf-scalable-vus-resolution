@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Recalculate ClinGen Evidence Repository classifications without functional-assay evidence.
+"""Recalculate ClinGen Evidence Repository classifications without assay or predictor evidence.
 
 Adds two columns to a CVFG variants TSV, recomputing each row's ClinGen
-Evidence Repository (erepo) classification after discarding PS3/BS3/PP3/BP4
-evidence -- the codes ClinGen assigns for functional-assay results (including
-their _Supporting/_Moderate/_Strong/_Very_Strong strength variants) -- so the
-result reflects clinical/population evidence only:
+Evidence Repository (erepo) classification after discarding PS3/BS3
+(functional-assay) and PP3/BP4 (computational predictor) evidence, at any
+strength (_Supporting/_Moderate/_Strong/_Very_Strong), so the result
+reflects clinical/population evidence only:
 
 \b
 - Updated_Classification_ClinGen_repo: ACMG/AMP classification recomputed
@@ -20,15 +20,15 @@ notebooks/analysis/Integrated_variant_effect_dataset_pipeline.ipynb, which
 deviated from those rules (see docs/clingen_reclassification_ba1_bug.md).
 That notebook worked from a single flat erepo dump (one row per
 classification, evidence codes as one comma-separated string). The
-variant-annotation pipeline's
-`annotate_erepo.py` instead produces a pipe-delimited
-`clingen_evidence_repository.Applied Evidence Codes (Met)` column, aligned
-one segment per `mapped_hgvs_c` DNA candidate (same convention as this
-project's own `flag_variants.py`); this script applies the ported logic
-independently to each candidate's segment and re-joins the two results with
-"|" in the same order. When a segment holds evidence from more than one
-matching erepo record, each record is classified separately; if the
-records disagree, the candidate is VUS.
+variant-annotation pipeline's `annotate_erepo.py` instead produces a
+pipe-delimited `clingen_evidence_repository.Applied Evidence Codes (Met)`
+column, aligned one segment per `mapped_hgvs_c` DNA candidate (same
+convention as this project's own `flag_variants.py`); this script
+recalculates each candidate's segment independently and re-joins the two
+results with "|" in the same order. When a segment holds evidence from more
+than one matching erepo record, each record is classified separately; if
+the records disagree, the candidate is VUS. A candidate with no erepo
+record is left blank.
 
 Unrecognized evidence codes, or a criterion applied twice in one record,
 stop the script with an error rather than being silently ignored.
@@ -76,9 +76,9 @@ CODE_CORRECTIONS = {
     "BP5_Stand": "BP5_Very",
 }
 
-# Criteria for functional-assay (PS3/BS3) and computational (PP3/BP4)
-# evidence, stripped at any strength before reclassifying.
-FUNCTIONAL_CRITERIA = {"PS3", "BS3", "PP3", "BP4"}
+# Criteria for functional-assay (PS3/BS3) and computational predictor
+# (PP3/BP4) evidence, stripped at any strength before reclassifying.
+ASSAY_AND_PREDICTOR_CRITERIA = {"PS3", "BS3", "PP3", "BP4"}
 
 
 def parse_evidence_code(code):
@@ -199,7 +199,7 @@ def records_in_segment(segment):
 
 
 def filter_and_recalculate(evidence_segment):
-    """Strip functional-assay evidence and recompute the ACMG classification.
+    """Strip assay and predictor evidence and recompute the ACMG classification.
 
     Takes one DNA candidate's evidence-codes segment and returns
     `(updated_classification, updated_evidence_codes)`. Each erepo record in
@@ -223,11 +223,11 @@ def filter_and_recalculate(evidence_segment):
 def recalculate_records(evidence_segment):
     """Return `(remaining_codes, classifications)`, one entry per erepo record.
 
-    `remaining_codes[i]` is record i's codes with functional-assay evidence
-    stripped; `classifications[i]` is `classify_acmg` of those codes.
+    `remaining_codes[i]` is record i's codes with assay and predictor
+    evidence stripped; `classifications[i]` is `classify_acmg` of those codes.
     """
     remaining = [
-        [code for code in codes if parse_evidence_code(code)[0] not in FUNCTIONAL_CRITERIA]
+        [code for code in codes if parse_evidence_code(code)[0] not in ASSAY_AND_PREDICTOR_CRITERIA]
         for codes in records_in_segment(evidence_segment)
     ]
     return remaining, [classify_acmg(codes) for codes in remaining]
@@ -318,7 +318,7 @@ def main(input, output, evidence_codes_col, classification_col):
         f"({disagreeing} with disagreeing recalculated classifications, set to VUS)."
     )
 
-    click.echo("By recalculated classification (functional-assay evidence excluded):")
+    click.echo("By recalculated classification (assay and predictor evidence excluded):")
     for classification, count in (
         classification_counts(df[CLASSIFICATION_COL], empty_label=NO_MATCH_LABEL).sort_index().items()
     ):

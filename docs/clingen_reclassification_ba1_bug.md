@@ -4,22 +4,26 @@
 (PS3, BS3, PP3, BP4 and their strength variants) from each ClinGen Evidence
 Repository (erepo) record and recomputes the ACMG/AMP classification from the
 evidence that remains. The result is `Updated_Classification_ClinGen_repo`,
-the column that defines the ClinGen control set. A spelling mismatch inside
-the script means the BA1 criterion (stand-alone benign, from population allele
-frequency) has never had any effect on that recomputed classification.
+the column that defines the ClinGen control set. Because of a spelling
+mismatch inside the script, the BA1 criterion (stand-alone benign, from
+population allele frequency) never had any effect on that recomputed
+classification.
 
 This note records the bug, how it got into the pipeline, its effect on the
-data, and the fix.
+data, and the fix. It also covers the other ways the same classifier departed
+from the published ACMG/AMP combining rules, which were fixed in a second
+commit (see "Related problems" below).
 
 ## The bug
 
-Two parts of the script spell the same strength label differently:
+Before the fix (as of `db487aa`), two parts of
+`src/recalculate_clingen_classification.py` spelled the same strength label
+differently:
 
-- The evidence-code table maps `BA1` to `"Benign_Standalone"` (capital `S`):
-  [`recalculate_clingen_classification.py:110`](../src/recalculate_clingen_classification.py#L110).
-- `classify_acmg` counts stand-alone benign evidence with
-  `strengths.count("Benign_standalone")` (lowercase `s`):
-  [`recalculate_clingen_classification.py:203`](../src/recalculate_clingen_classification.py#L203).
+- The evidence-code table mapped `BA1` to `"Benign_Standalone"` (capital
+  `S`), at line 110.
+- `classify_acmg` counted stand-alone benign evidence with
+  `strengths.count("Benign_standalone")` (lowercase `s`), at line 203.
 
 Python string comparison is case-sensitive, so the count was always 0 and the
 rule "any BA1 → Benign" never fired. BA1 is not functional evidence, so it was
@@ -67,9 +71,9 @@ controls (as VUS) or moved them to Likely Benign.
    script would reproduce the published classifications. The decision was
    written into the `classify_acmg` docstring, into
    `docs/recalculate_clingen_classification.md` ("A ported quirk: BA1 never
-   counts as benign-standalone") and into a test that enforces it
+   counts as benign-standalone") and into a test that enforced it
    (`test_classify_acmg_ba1_never_counts_as_standalone` in
-   [`tests/test_recalculate_clingen_classification.py:34`](../tests/test_recalculate_clingen_classification.py#L34)).
+   `tests/test_recalculate_clingen_classification.py`).
 3. **2026-08-12, `e288556`.** The archived notebook was removed from the
    tree. Since then the ported script, bug included, has been the only
    implementation.
@@ -92,10 +96,114 @@ This fix keeps the existing rule order: pathogenic rules are still checked
 before the BA1 rule. That makes no difference to any of the 110 rows above.
 See "Conflict handling" below.
 
+## Related problems, fixed in a second commit
+
+`classify_acmg` came from the same notebook, and it departed from the
+published ACMG/AMP combining rules (Richards et al. 2015, Table 5) in other
+ways too. These were fixed in a separate commit that follows the BA1 fix.
+The script now implements Table 5 directly.
+
+### Combining rules
+
+The notebook's rules:
+
+- had **no "≥2 benign supporting → Likely Benign" rule**;
+- called **1 Strong + 2 Moderate Pathogenic**, where the published rule
+  makes it Likely Pathogenic (Pathogenic needs 1 Strong plus ≥3 Moderate,
+  or 2 Moderate + ≥2 Supporting, or 1 Moderate + ≥4 Supporting);
+- were **missing four combinations**: PVS1 + PM + PP (Pathogenic),
+  PVS1 + ≥2 PP (Pathogenic), PS + ≥2 PP (Likely Pathogenic) and PM + ≥4 PP
+  (Likely Pathogenic);
+- **counted `Benign_Very_Strong` toward nothing**, though the table mapped
+  `BS*_Very`/`BP*_Very` to it.
+
+Richards has no very strong or moderate benign strength, but ClinGen expert
+panels use both. The new classifier treats very strong benign evidence as
+stand-alone (Benign). It counts moderate benign evidence like supporting
+evidence, so it can reach Likely Benign but never upgrades a call to Benign.
+Two very strong pathogenic criteria (e.g. PVS1 + PS4_Very) are Pathogenic.
+No current record uses moderate benign evidence.
+
+### Conflict handling
+
+The notebook checked the pathogenic rules first and returned on the first
+match, so a variant with enough evidence on both sides was called
+pathogenic. Now the pathogenic and benign evidence are each classified on
+their own. If both reach a classification, the evidence is contradictory
+and the result is VUS. No current record meets this condition.
+
+### Evidence-code parsing
+
+The notebook looked codes up in a fixed table, and `.get()` returned `None`
+for any code not in it, so unrecognized codes were silently dropped. Three
+spellings in the current data were affected:
+
+| Code as written | Rows | Variants | What it is |
+|---|---|---|---|
+| `PS4_Very Strong` | 6 | 1 | `PS4_Very` with the suffix spelled out |
+| `BP5_Stand` | 3 | 1 | BP5 at very strong; the record's summary (CA025261, ENIGMA VCEP) says "BP5_Very strong met" |
+| `PM5 ; PM2` | 1 | 1 | Not a code: two erepo records joined together (see "Pooling" below) |
+
+The classifier now parses each code into its criterion and an optional
+strength suffix (`Supporting`, `Moderate`, `Strong`, `Very`,
+`Very Strong`). `BP5_Stand` is mapped explicitly to `BP5_Very`. The script
+stops with an error on any code it can't parse, or on a criterion applied
+twice in one record, instead of ignoring it.
+
+Functional evidence is now stripped by criterion (PS3, BS3, PP3, BP4) at
+any strength, rather than by matching a fixed list of spellings. This
+changes nothing in the current data.
+
+### Pooling evidence across erepo records
+
+When more than one erepo record matches the same DNA candidate,
+`annotate_erepo.py` joins them with `" | "`. Its pipe-sanitizing step then
+rewrites that separator to `" ; "`, so in the final column the records
+appear as `"... ; ..."`. The old code only split on `" | "`. It therefore
+never separated records: their codes were pooled into one list, and the
+code on either side of `" ; "` became a single unrecognized code.
+
+An earlier check of this question searched only for `" | "` and concluded
+that no variant was affected. That was wrong. One variant is affected:
+CA21112664 (KCNQ4 c.825G>C, Hearing Loss VCEP), which has two records with
+evidence `PM2_Supporting,PM1,PP3,PM5` and `PM2,PM1,PP3,PM5`. Pooled, PM1
+and PM5 each counted twice and `PM5 ; PM2` was dropped, giving four
+moderate criteria and Likely Pathogenic.
+
+Each record is now classified separately. If all of a candidate's records
+agree, that is the classification; if they disagree, it is VUS. The script
+reports how many candidates had more than one record and how many of those
+disagreed. Classified separately, CA21112664's records give VUS
+(PM2_Supporting + PM1 + PM5 is 2 moderate + 1 supporting) and Likely
+Pathogenic (3 moderate). They disagree, so the candidate is now VUS.
+
+### Effect on the data
+
+Measured on the same dataset, comparing the classifier after the BA1 fix
+with the classifier after this commit:
+
+| Change | Candidate rows | Unique variants |
+|---|---|---|
+| VUS → Likely Pathogenic | 136 | 43 |
+| Pathogenic → Likely Pathogenic | 80 | 26 |
+| Likely Pathogenic → Pathogenic | 38 | 19 |
+| VUS → Pathogenic | 37 | 12 |
+| VUS → Likely Benign | 11 | 6 |
+| VUS → Benign | 3 | 1 |
+| Likely Pathogenic → VUS | 1 | 1 |
+| **Total** | **306** | **108** |
+
+Of the 108 changed variants, 69 now match ClinGen's own assertion, against
+25 before. Across all candidates with an erepo record, the recomputed class
+matches ClinGen's assertion for 2,452 candidate rows, against 2,402 before.
+The rest differ mostly because functional evidence has been removed, which
+is the purpose of the step.
+
 ## What has to be rerun
 
-Changing `Updated_Classification_ClinGen_repo` changes the ClinGen control
-set. Everything that reads that column has to be regenerated:
+Both commits change `Updated_Classification_ClinGen_repo` and therefore the
+ClinGen control set. Everything that reads that column has to be
+regenerated:
 
 - `src/build_variant_reclassification_dataset.py`
 - `src/ablation_variant_reclassification.py`
@@ -104,74 +212,7 @@ set. Everything that reads that column has to be regenerated:
 - `notebooks/figures/extended_data_figure_3_5_6_8_9/Extended_data_figures.Rmd`
   and `Extended_data_figures_gene_specific.Rmd`
 
-The methods section, or the response to reviewers, should say that the error
-came from the original analysis and has been corrected, and should report how
-the ClinGen control set changed.
-
-## Related problems
-
-`classify_acmg` came from the same notebook, and it departs from the
-published ACMG/AMP combining rules (Richards et al. 2015, Table 5) in other
-ways too. These are fixed in a separate commit that follows the BA1 fix.
-Both should land before the downstream analyses are rerun, so they only
-have to be rerun once.
-
-### Combining rules
-
-- **No "≥2 benign supporting → Likely Benign" rule.**
-- **1 Strong + 2 Moderate is called Pathogenic.** The published rule makes
-  it Likely Pathogenic. (Pathogenic needs 1 Strong plus ≥3 Moderate, or
-  2 Moderate + ≥2 Supporting, or 1 Moderate + ≥4 Supporting.)
-- **Missing pathogenic combinations:** PVS1 + PM + PP (Pathogenic),
-  PVS1 + ≥2 PP (Pathogenic), PS + ≥2 PP (Likely Pathogenic) and PM + ≥4 PP
-  (Likely Pathogenic).
-- **`Benign_Very_Strong` counts toward nothing.** The table maps
-  `BS*_Very`/`BP*_Very` to it, but `classify_acmg` never counts it.
-
-### Conflict handling
-
-The pathogenic rules are checked first, and the function returns on the
-first match. So a variant with enough evidence on both sides is called
-pathogenic. Under the published guidelines, conflicting benign and
-pathogenic evidence gives VUS.
-
-### Unrecognized code spellings
-
-Three code spellings in the current erepo data are not in the lookup table.
-`ACMG_EVIDENCE_CODES.get()` returns `None` for them, so they are silently
-dropped:
-
-| Code as written | Rows | Variants |
-|---|---|---|
-| `PS4_Very Strong` | 6 | 1 |
-| `BP5_Stand` | 3 | 1 |
-| `PM5 ; PM2` | 1 | 1 |
-
-These should be normalized (or mapped explicitly), and the script should
-fail on any code it doesn't recognize instead of ignoring it.
-
-### Rough size of these changes
-
-A quick comparison against an implementation of the published rules, on
-unique erepo variants and looking only at the first DNA candidate per
-variant, found that about 80 current VUS would get a classification
-(roughly 25 Benign, 5 Likely Benign, 39 Likely Pathogenic, 11 Pathogenic).
-It also found 37 swaps between Pathogenic and Likely Pathogenic and 4
-changes from Likely Benign to Benign. These numbers are only a rough guide.
-They should be recomputed properly once the classifier is fixed.
-
-## Pooling evidence across expert-panel records
-
-When more than one erepo record matches the same DNA candidate,
-`annotate_erepo.py` joins them with `" | "`, and `codes_in_segment` combines
-their codes before classifying. In principle this can count a criterion
-twice, or mix criteria that different expert panels applied to different
-diseases.
-
-In the current data it affects **no variants**. No row in the dataset has
-more than one erepo record: neither `Applied Evidence Codes
-(Met)_ClinGen_repo` nor `Uuid_ClinGen_repo` contains `" | "` anywhere.
-
-To keep this from happening in a future release, the script should either
-classify each record separately and report whether they agree, or fail
-loudly when one candidate has more than one record with different evidence.
+The methods section, or the response to reviewers, should say that these
+errors came from the original analysis and have been corrected, that
+evidence is now combined with the Richards et al. 2015 rules, and how the
+ClinGen control set changed.

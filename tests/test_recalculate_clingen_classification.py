@@ -6,29 +6,65 @@ from src.recalculate_clingen_classification import (
     CLASSIFICATION_COL,
     EVIDENCE_COL,
     classify_acmg,
-    codes_in_segment,
     compute_updated_classifications,
     filter_and_recalculate,
     main,
+    multi_record_candidates,
+    parse_evidence_code,
     recalculate_row,
+    records_in_segment,
 )
 
 
-def test_classify_acmg_pathogenic_rules():
-    assert classify_acmg(["PVS1", "PS1"]) == "Pathogenic"
-    assert classify_acmg(["PS1", "PS2"]) == "Pathogenic"
-    assert classify_acmg(["PS1", "PM1", "PM2"]) == "Pathogenic"
-    assert classify_acmg(["PVS1", "PM1"]) == "Likely Pathogenic"
-    assert classify_acmg(["PS1", "PM1"]) == "Likely Pathogenic"
-    assert classify_acmg(["PM1", "PM2", "PM3"]) == "Likely Pathogenic"
-    assert classify_acmg(["PM1", "PM2", "PP1", "PP2"]) == "Likely Pathogenic"
-
-
-def test_classify_acmg_benign_rules():
-    assert classify_acmg(["BS1", "BS2"]) == "Benign"
-    assert classify_acmg(["BS1", "BP1"]) == "Likely Benign"
-    assert classify_acmg(["BS1", "BS2", "BS3", "BS4"]) == "Benign"
-    assert classify_acmg(["BM1", "BM2"]) == "VUS"  # not real codes, just unrecognized
+@pytest.mark.parametrize(
+    "codes, expected",
+    [
+        # Pathogenic (Richards et al. 2015, Table 5)
+        (["PVS1", "PS1"], "Pathogenic"),
+        (["PVS1", "PM1", "PM2"], "Pathogenic"),
+        (["PVS1", "PM1", "PP1"], "Pathogenic"),
+        (["PVS1", "PP1", "PP2"], "Pathogenic"),
+        (["PS1", "PS2"], "Pathogenic"),
+        (["PS1", "PM1", "PM2", "PM3"], "Pathogenic"),
+        (["PS1", "PM1", "PM2", "PP1", "PP2"], "Pathogenic"),
+        (["PS1", "PM1", "PP1", "PP2", "PP4", "PP5"], "Pathogenic"),
+        # Likely Pathogenic
+        (["PVS1", "PM1"], "Likely Pathogenic"),
+        (["PS1", "PM1"], "Likely Pathogenic"),
+        (["PS1", "PM1", "PM2"], "Likely Pathogenic"),
+        (["PS1", "PP1", "PP2"], "Likely Pathogenic"),
+        (["PM1", "PM2", "PM3"], "Likely Pathogenic"),
+        (["PM1", "PM2", "PP1", "PP2"], "Likely Pathogenic"),
+        (["PM1", "PP1", "PP2", "PP4", "PP5"], "Likely Pathogenic"),
+        # Not enough for either
+        (["PVS1"], "VUS"),
+        (["PM1", "PM2", "PP1"], "VUS"),
+        (["PS1", "PP1"], "VUS"),
+        # Benign / Likely Benign
+        (["BA1"], "Benign"),
+        (["BS1", "BS2"], "Benign"),
+        (["BS1", "BP1"], "Likely Benign"),
+        (["BP1", "BP2"], "Likely Benign"),
+        (["BS1"], "VUS"),
+        (["BP1"], "VUS"),
+        # Strength suffixes override the default strength
+        (["PS2_Very", "PM1"], "Likely Pathogenic"),
+        (["PS4_Very Strong", "PM2_Supporting", "PP4_Moderate"], "Pathogenic"),
+        (["PM2_Supporting", "PM1", "PM5"], "VUS"),
+        (["BS1_Supporting", "BP2"], "Likely Benign"),
+        (["BP5_Very"], "Benign"),
+        (["BP5_Stand", "BS1_Supporting"], "Benign"),
+        (["BS1_Moderate", "BP2"], "Likely Benign"),
+        (["BS1", "BS2_Moderate"], "Likely Benign"),
+        # Contradictory evidence
+        (["PS1", "PS2", "BS1", "BS2"], "VUS"),
+        (["PVS1", "PM1", "BA1"], "VUS"),
+        (["PM2", "PP4", "BP7", "BP2"], "Likely Benign"),
+        ([], "VUS"),
+    ],
+)
+def test_classify_acmg(codes, expected):
+    assert classify_acmg(codes) == expected
 
 
 def test_classify_acmg_ba1_is_standalone_benign():
@@ -42,15 +78,48 @@ def test_filter_and_recalculate_keeps_ba1():
     assert filter_and_recalculate("BA1,BP4") == ("Benign", "BA1")
 
 
-def test_classify_acmg_empty_or_unrecognized_is_vus():
-    assert classify_acmg([]) == "VUS"
-    assert classify_acmg(["NOT_A_CODE"]) == "VUS"
+@pytest.mark.parametrize("code", ["NOT_A_CODE", "BM1", "PM7", "PM2_Weak", "BA1_Strong"])
+def test_classify_acmg_unrecognized_code_raises(code):
+    with pytest.raises(ValueError, match="Unrecognized"):
+        classify_acmg([code])
 
 
-def test_codes_in_segment_splits_comma_and_merged_records():
-    assert codes_in_segment("PM2,PP3") == ["PM2", "PP3"]
-    assert codes_in_segment("PM2,PP3 | BS1") == ["PM2", "PP3", "BS1"]
-    assert codes_in_segment("") == []
+def test_classify_acmg_repeated_criterion_raises():
+    with pytest.raises(ValueError, match="more than once"):
+        classify_acmg(["PM2", "PM2_Supporting"])
+
+
+def test_parse_evidence_code():
+    assert parse_evidence_code("PM2") == ("PM2", "Pathogenic", "Moderate")
+    assert parse_evidence_code("PM2_Supporting") == ("PM2", "Pathogenic", "Supporting")
+    assert parse_evidence_code("PS4_Very Strong") == ("PS4", "Pathogenic", "Very_Strong")
+    assert parse_evidence_code("BP5_Stand") == ("BP5", "Benign", "Very_Strong")
+    assert parse_evidence_code("BA1") == ("BA1", "Benign", "Standalone")
+
+
+def test_records_in_segment():
+    assert records_in_segment("PM2,PP3") == [["PM2", "PP3"]]
+    assert records_in_segment("PM2,PP3 ; BS1") == [["PM2", "PP3"], ["BS1"]]
+    assert records_in_segment("PM2,PP3 | BS1") == [["PM2", "PP3"], ["BS1"]]
+    assert records_in_segment("PM2,PP3 ; PM2,PP3") == [["PM2", "PP3"]]
+    assert records_in_segment("") == []
+
+
+def test_filter_and_recalculate_classifies_records_separately():
+    # Pooled, PM1 and PM5 would each count twice (4 moderate -> Likely
+    # Pathogenic). Separately, the records disagree, so the result is VUS.
+    classification, evidence = filter_and_recalculate("PM2_Supporting,PM1,PP3,PM5 ; PM2,PM1,PP3,PM5")
+    assert classification == "VUS"
+    assert evidence == "PM2_Supporting,PM1,PM5 ; PM2,PM1,PM5"
+
+
+def test_filter_and_recalculate_agreeing_records():
+    assert filter_and_recalculate("BS1,BS2 ; BA1,BS3")[0] == "Benign"
+
+
+def test_multi_record_candidates():
+    series = pd.Series(["PM2_Supporting,PM1,PM5 ; PM2,PM1,PM5|BS1,BS2 ; BA1", "PS1,PS2", ""])
+    assert multi_record_candidates(series) == (2, 1)
 
 
 def test_filter_and_recalculate_strips_functional_evidence():
@@ -142,3 +211,19 @@ def test_main_cli_missing_column_is_click_exception(tmp_path):
 
     assert result.exit_code != 0
     assert "not found" in result.output
+
+
+def test_main_cli_unrecognized_code_is_click_exception(tmp_path):
+    input_path = tmp_path / "input.tsv"
+    output_path = tmp_path / "output.tsv"
+    pd.DataFrame(
+        {
+            "clingen_evidence_repository.Applied Evidence Codes (Met)": ["PM2,XX9"],
+            "clingen_evidence_repository.Assertion": ["Likely Pathogenic"],
+        }
+    ).to_csv(input_path, sep="\t", index=False)
+
+    result = CliRunner().invoke(main, [str(input_path), str(output_path)])
+
+    assert result.exit_code != 0
+    assert "XX9" in result.output

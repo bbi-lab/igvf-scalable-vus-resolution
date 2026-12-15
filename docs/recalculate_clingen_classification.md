@@ -16,11 +16,13 @@ recomputed classification reflects clinical/population evidence only.
 
 ## Source logic
 
-Both columns are ported from
+Both columns were originally ported from
 `notebooks/analysis/Integrated_variant_effect_dataset_pipeline.ipynb`'s
 `filter_and_recalculate` (which strips the codes and re-joins what's left)
 and `classify_acmg` (which combines evidence-code strengths into an ACMG/AMP
-call) functions, applied to the erepo-annotated
+call) functions. `classify_acmg` has since been rewritten to follow the
+published combining rules (see "Corrections to the notebook logic" below).
+The script works on the erepo-annotated
 `clingen_evidence_repository.Applied Evidence Codes (Met)` column produced by
 `annotate_erepo.py` (step 8 of the variant-annotation pipeline; see
 `docs/variant_annotation_pipeline.md`).
@@ -31,24 +33,46 @@ instead produces a **pipe-delimited** column, aligned one segment per
 `mapped_hgvs_c` DNA candidate (the same convention `flag_variants.py`'s
 `Flag` column uses). This script applies the ported logic independently to
 each candidate's segment and re-joins the two results with `|` in the same
-order. When a segment holds evidence from more than one matching erepo
-record (`annotate_erepo.py` merges those with `" | "` when, e.g., two expert
-panels classified the same variant), the codes from all of that candidate's
-records are pooled before filtering and reclassifying.
+order.
+
+When a segment holds evidence from more than one matching erepo record
+(e.g. two expert panels classified the same variant), `annotate_erepo.py`
+joins the records with `" | "`, and its pipe-sanitizing then rewrites that
+separator to `" ; "`. The script accepts either separator and classifies
+each record on its own; codes from different records are never pooled. If
+all of a candidate's records give the same classification, that is the
+result; if they disagree, the candidate is `VUS`. The remaining evidence is
+written per record, separated by `" ; "`.
 
 A candidate with no erepo match (empty segment) is treated as having no
 evidence and gets `VUS` / an empty evidence string, same as
 `filter_and_recalculate` on the notebook's `NaN` case.
 
-### BA1 correction
+### Corrections to the notebook logic
 
-The notebook's `classify_acmg` never counted `BA1`, because of a
-case mismatch between its evidence-code table (`"Benign_Standalone"`) and
-the string it counted (`"Benign_standalone"`). The published
-classifications contain that error. This script originally kept it to
-match them; it now counts `BA1` as stand-alone benign evidence. See
-[`clingen_reclassification_ba1_bug.md`](clingen_reclassification_ba1_bug.md)
-for the details and the effect on the data.
+The notebook's `classify_acmg` did not follow the ACMG/AMP combining rules
+(Richards et al. 2015, Table 5). Its worst error was that `BA1` never
+counted, because of a case mismatch between its evidence-code table
+(`"Benign_Standalone"`) and the string it counted (`"Benign_standalone"`).
+The published classifications contain these errors. This script originally
+kept them to match the published output; it now implements Table 5,
+including:
+
+- conflict handling: if the pathogenic and benign evidence each reach a
+  classification on their own, the result is `VUS`;
+- very strong benign evidence (e.g. `BP5_Very`) treated as stand-alone, and
+  moderate benign evidence counted like supporting evidence;
+- each criterion counted once, at the strength it was applied (a suffix such
+  as `_Supporting` or `_Very Strong` overrides the default).
+
+Codes are parsed into criterion and strength rather than looked up in a
+fixed table. An unrecognized code, or a criterion applied twice in one
+record, stops the script with an error instead of being silently ignored.
+Functional evidence is stripped by criterion (PS3, BS3, PP3, BP4) at any
+strength.
+
+See [`clingen_reclassification_ba1_bug.md`](clingen_reclassification_ba1_bug.md)
+for each error, its history, and its effect on the data.
 
 ## Usage
 
@@ -79,11 +103,15 @@ committed repo file.
 | `--classification-col` | `clingen_evidence_repository.Assertion` | Column with the unmodified erepo classification, used for the stdout report's before/after breakdown (not written to the output file) |
 
 Raises `click.ClickException` if `--evidence-codes-col` or
-`--classification-col` isn't present in the input file.
+`--classification-col` isn't present in the input file, or if an evidence
+code can't be parsed.
 
 ## Stdout report
 
-After recalculating, the script prints per-candidate classification counts
+After recalculating, the script prints how many candidates were matched by
+more than one erepo record, and how many of those had records whose
+recalculated classifications disagreed (and so were set to `VUS`). It then
+prints per-candidate classification counts
 two ways: by the newly recomputed `Updated_Classification_ClinGen_repo`
 column, and by the unmodified `--classification-col` column (erepo's own
 `Assertion` field, before this script's functional-assay filtering) --

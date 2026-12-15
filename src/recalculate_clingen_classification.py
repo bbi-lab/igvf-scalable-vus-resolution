@@ -14,19 +14,24 @@ result reflects clinical/population evidence only:
   themselves (comma-separated), i.e. what the classification above was
   computed from.
 
-Both are ported from the `filter_and_recalculate` / `classify_acmg` functions
-in notebooks/analysis/Integrated_variant_effect_dataset_pipeline.ipynb, which
-worked from a single flat erepo dump (one row per classification, evidence
-codes as one comma-separated string). The variant-annotation pipeline's
+Evidence codes are combined with the ACMG/AMP rules of Richards et al. 2015
+(Table 5). This replaces the `classify_acmg` originally ported from
+notebooks/analysis/Integrated_variant_effect_dataset_pipeline.ipynb, which
+deviated from those rules (see docs/clingen_reclassification_ba1_bug.md).
+That notebook worked from a single flat erepo dump (one row per
+classification, evidence codes as one comma-separated string). The
+variant-annotation pipeline's
 `annotate_erepo.py` instead produces a pipe-delimited
 `clingen_evidence_repository.Applied Evidence Codes (Met)` column, aligned
 one segment per `mapped_hgvs_c` DNA candidate (same convention as this
 project's own `flag_variants.py`); this script applies the ported logic
 independently to each candidate's segment and re-joins the two results with
-"|" in the same order. When a segment itself holds evidence from more than
-one matching erepo record (`annotate_erepo.py` merges those with " | "), the
-codes from all of that candidate's records are pooled before filtering and
-reclassifying.
+"|" in the same order. When a segment holds evidence from more than one
+matching erepo record, each record is classified separately; if the
+records disagree, the candidate is VUS.
+
+Unrecognized evidence codes, or a criterion applied twice in one record,
+stop the script with an error rather than being silently ignored.
 """
 
 from pathlib import Path
@@ -39,228 +44,205 @@ DEFAULT_ORIGINAL_CLASSIFICATION_COL = "clingen_evidence_repository.Assertion"
 CLASSIFICATION_COL = "Updated_Classification_ClinGen_repo"
 EVIDENCE_COL = "Updated_Evidence Codes_ClinGen_repo"
 
-# Evidence-code -> ACMG/AMP strength. Ported verbatim from
-# `acmg_evidence_codes` in the notebook cited above.
-ACMG_EVIDENCE_CODES = {
-    "PVS1": "Pathogenic_Very_Strong",
-    "PVS1_Supporting": "Pathogenic_Supporting",
-    "PVS1_Moderate": "Pathogenic_Moderate",
-    "PVS1_Strong": "Pathogenic_Strong",
-    "PVS1_Very": "Pathogenic_Very_Strong",
-    "PS1": "Pathogenic_Strong",
-    "PS1_Supporting": "Pathogenic_Supporting",
-    "PS1_Moderate": "Pathogenic_Moderate",
-    "PS1_Very": "Pathogenic_Very_Strong",
-    "PS2": "Pathogenic_Strong",
-    "PS2_Supporting": "Pathogenic_Supporting",
-    "PS2_Moderate": "Pathogenic_Moderate",
-    "PS2_Very": "Pathogenic_Very_Strong",
-    "PS3": "Pathogenic_Strong",
-    "PS3_Supporting": "Pathogenic_Supporting",
-    "PS3_Moderate": "Pathogenic_Moderate",
-    "PS3_Very": "Pathogenic_Very_Strong",
-    "PS4": "Pathogenic_Strong",
-    "PS4_Supporting": "Pathogenic_Supporting",
-    "PS4_Moderate": "Pathogenic_Moderate",
-    "PS4_Very": "Pathogenic_Very_Strong",
-    "PM1": "Pathogenic_Moderate",
-    "PM1_Supporting": "Pathogenic_Supporting",
-    "PM1_Strong": "Pathogenic_Strong",
-    "PM1_Very": "Pathogenic_Very_Strong",
-    "PM2": "Pathogenic_Moderate",
-    "PM2_Supporting": "Pathogenic_Supporting",
-    "PM2_Strong": "Pathogenic_Strong",
-    "PM2_Very": "Pathogenic_Very_Strong",
-    "PM3": "Pathogenic_Moderate",
-    "PM3_Supporting": "Pathogenic_Supporting",
-    "PM3_Strong": "Pathogenic_Strong",
-    "PM3_Very": "Pathogenic_Very_Strong",
-    "PM4": "Pathogenic_Moderate",
-    "PM4_Supporting": "Pathogenic_Supporting",
-    "PM4_Strong": "Pathogenic_Strong",
-    "PM4_Very": "Pathogenic_Very_Strong",
-    "PM5": "Pathogenic_Moderate",
-    "PM5_Supporting": "Pathogenic_Supporting",
-    "PM5_Strong": "Pathogenic_Strong",
-    "PM5_Very": "Pathogenic_Very_Strong",
-    "PM6": "Pathogenic_Moderate",
-    "PM6_Supporting": "Pathogenic_Supporting",
-    "PM6_Strong": "Pathogenic_Strong",
-    "PM6_Very": "Pathogenic_Very_Strong",
-    "PP1": "Pathogenic_Supporting",
-    "PP1_Moderate": "Pathogenic_Moderate",
-    "PP1_Strong": "Pathogenic_Strong",
-    "PP1_Very": "Pathogenic_Very_Strong",
-    "PP2": "Pathogenic_Supporting",
-    "PP2_Moderate": "Pathogenic_Moderate",
-    "PP2_Strong": "Pathogenic_Strong",
-    "PP2_Very": "Pathogenic_Very_Strong",
-    "PP3": "Pathogenic_Supporting",
-    "PP3_Moderate": "Pathogenic_Moderate",
-    "PP3_Strong": "Pathogenic_Strong",
-    "PP3_Very": "Pathogenic_Very_Strong",
-    "PP4": "Pathogenic_Supporting",
-    "PP4_Moderate": "Pathogenic_Moderate",
-    "PP4_Strong": "Pathogenic_Strong",
-    "PP4_Very": "Pathogenic_Very_Strong",
-    "PP5": "Pathogenic_Supporting",
-    "PP5_Moderate": "Pathogenic_Moderate",
-    "PP5_Strong": "Pathogenic_Strong",
-    "PP5_Very": "Pathogenic_Very_Strong",
-    "BA1": "Benign_Standalone",
-    "BS1": "Benign_Strong",
-    "BS1_Supporting": "Benign_Supporting",
-    "BS1_Moderate": "Benign_Moderate",
-    "BS1_Very": "Benign_Very_Strong",
-    "BS2": "Benign_Strong",
-    "BS2_Supporting": "Benign_Supporting",
-    "BS2_Moderate": "Benign_Moderate",
-    "BS2_Very": "Benign_Very_Strong",
-    "BS3": "Benign_Strong",
-    "BS3_Supporting": "Benign_Supporting",
-    "BS3_Moderate": "Benign_Moderate",
-    "BS3_Very": "Benign_Very_Strong",
-    "BS4": "Benign_Strong",
-    "BS4_Supporting": "Benign_Supporting",
-    "BS4_Moderate": "Benign_Moderate",
-    "BS4_Very": "Benign_Very_Strong",
-    "BP1": "Benign_Supporting",
-    "BP1_Moderate": "Benign_Moderate",
-    "BP1_Strong": "Benign_Strong",
-    "BP1_Very": "Benign_Very_Strong",
-    "BP2": "Benign_Supporting",
-    "BP2_Moderate": "Benign_Moderate",
-    "BP2_Strong": "Benign_Strong",
-    "BP2_Very": "Benign_Very_Strong",
-    "BP3": "Benign_Supporting",
-    "BP3_Moderate": "Benign_Moderate",
-    "BP3_Strong": "Benign_Strong",
-    "BP3_Very": "Benign_Very_Strong",
-    "BP4": "Benign_Supporting",
-    "BP4_Moderate": "Benign_Moderate",
-    "BP4_Strong": "Benign_Strong",
-    "BP4_Very": "Benign_Very_Strong",
-    "BP5": "Benign_Supporting",
-    "BP5_Moderate": "Benign_Moderate",
-    "BP5_Strong": "Benign_Strong",
-    "BP5_Very": "Benign_Very_Strong",
-    "BP6": "Benign_Supporting",
-    "BP6_Moderate": "Benign_Moderate",
-    "BP6_Strong": "Benign_Strong",
-    "BP6_Very": "Benign_Very_Strong",
-    "BP7": "Benign_Supporting",
-    "BP7_Moderate": "Benign_Moderate",
-    "BP7_Strong": "Benign_Strong",
-    "BP7_Very": "Benign_Very_Strong",
+
+# ACMG/AMP criteria (Richards et al. 2015, Tables 3-4) -> (direction, default
+# strength). A code may carry a strength suffix ("PM2_Supporting",
+# "PS2_Very") that overrides the default; see `parse_evidence_code`.
+CRITERIA = {
+    "PVS1": ("Pathogenic", "Very_Strong"),
+    **{f"PS{i}": ("Pathogenic", "Strong") for i in range(1, 5)},
+    **{f"PM{i}": ("Pathogenic", "Moderate") for i in range(1, 7)},
+    **{f"PP{i}": ("Pathogenic", "Supporting") for i in range(1, 6)},
+    "BA1": ("Benign", "Standalone"),
+    **{f"BS{i}": ("Benign", "Strong") for i in range(1, 5)},
+    **{f"BP{i}": ("Benign", "Supporting") for i in range(1, 8)},
 }
 
-# Functional-assay evidence codes to strip before reclassifying. Ported
-# verbatim from `remove_codes` in the notebook cited above.
-FUNCTIONAL_EVIDENCE_CODES = {
-    "BP4",
-    "BP4_Supporting",
-    "BP4_Moderate",
-    "BP4_Strong",
-    "BP4_Very",
-    "BS3",
-    "BS3_Supporting",
-    "BS3_Moderate",
-    "BS3_Strong",
-    "BS3_Very",
-    "PS3",
-    "PS3_Supporting",
-    "PS3_Moderate",
-    "PS3_Strong",
-    "PS3_Very",
-    "PP3",
-    "PP3_Supporting",
-    "PP3_Moderate",
-    "PP3_Strong",
-    "PP3_Very",
+# Strength suffixes as they appear in erepo "Applied Evidence Codes (Met)".
+STRENGTH_SUFFIXES = {
+    "Supporting": "Supporting",
+    "Moderate": "Moderate",
+    "Strong": "Strong",
+    "Very": "Very_Strong",
+    "Very Strong": "Very_Strong",
+    "Very_Strong": "Very_Strong",
 }
+
+# Individual malformed codes in the erepo export, mapped to what the record's
+# own "Summary of interpretation" says was applied.
+CODE_CORRECTIONS = {
+    # CA025261 (BRCA2 c.7759C>T, ENIGMA VCEP): summary says "BP5_Very strong met".
+    "BP5_Stand": "BP5_Very",
+}
+
+# Criteria for functional-assay (PS3/BS3) and computational (PP3/BP4)
+# evidence, stripped at any strength before reclassifying.
+FUNCTIONAL_CRITERIA = {"PS3", "BS3", "PP3", "BP4"}
+
+
+def parse_evidence_code(code):
+    """Return `(criterion, direction, strength)` for one evidence code.
+
+    Raises ValueError for a code that isn't an ACMG/AMP criterion, or that
+    has an unrecognized strength suffix, so new spellings in the erepo export
+    fail loudly instead of being silently ignored.
+    """
+    code = CODE_CORRECTIONS.get(code, code)
+    criterion, _, suffix = code.partition("_")
+    if criterion not in CRITERIA:
+        raise ValueError(f"Unrecognized ACMG/AMP evidence code {code!r}")
+    direction, strength = CRITERIA[criterion]
+    if suffix:
+        if criterion == "BA1" or suffix not in STRENGTH_SUFFIXES:
+            raise ValueError(f"Unrecognized strength in ACMG/AMP evidence code {code!r}")
+        strength = STRENGTH_SUFFIXES[suffix]
+    return criterion, direction, strength
+
+
+def _pathogenic_class(pvs, ps, pm, pp):
+    """Richards et al. 2015, Table 5: Pathogenic / Likely Pathogenic rules."""
+    if (
+        (pvs >= 1 and (ps >= 1 or pm >= 2 or (pm >= 1 and pp >= 1) or pp >= 2))
+        or pvs >= 2
+        or ps >= 2
+        or (ps >= 1 and (pm >= 3 or (pm >= 2 and pp >= 2) or (pm >= 1 and pp >= 4)))
+    ):
+        return "Pathogenic"
+    if (
+        (pvs >= 1 and pm >= 1)
+        or (ps >= 1 and pm >= 1)
+        or (ps >= 1 and pp >= 2)
+        or pm >= 3
+        or (pm >= 2 and pp >= 2)
+        or (pm >= 1 and pp >= 4)
+    ):
+        return "Likely Pathogenic"
+    return None
+
+
+def _benign_class(ba, bvs, bs, bm, bp):
+    """Richards et al. 2015, Table 5: Benign / Likely Benign rules.
+
+    Richards has no very strong or moderate benign strength. Very strong
+    benign evidence (e.g. BP5_Very, used by ENIGMA for multifactorial
+    likelihood ratios) is treated as stand-alone. Moderate benign evidence
+    counts like supporting evidence: it can reach Likely Benign but never
+    upgrades a call to Benign.
+    """
+    if ba >= 1 or bvs >= 1 or bs >= 2:
+        return "Benign"
+    if (bs >= 1 and bp + bm >= 1) or bp + bm >= 2:
+        return "Likely Benign"
+    return None
 
 
 def classify_acmg(evidence_codes):
-    """Combine ACMG/AMP evidence-code strengths into a classification.
+    """Combine one record's ACMG/AMP evidence codes into a classification.
 
-    Ported from `classify_acmg` in the notebook cited in the module
-    docstring. The notebook counted stand-alone benign evidence as
-    `"Benign_standalone"` (lowercase `s`) while its table maps BA1 to
-    `"Benign_Standalone"`, so BA1 never counted. That is corrected here; see
-    docs/clingen_reclassification_ba1_bug.md.
+    Implements the combining rules of Richards et al. 2015 (Table 5). Each
+    criterion counts once at the strength it was applied. If the pathogenic
+    and benign evidence each meet a classification on their own, the
+    evidence is contradictory and the result is VUS. See
+    docs/clingen_reclassification_ba1_bug.md for how this differs from the
+    notebook implementation it replaces.
+
+    Raises ValueError for an unrecognized code, or if the same criterion is
+    applied more than once.
     """
-    if not evidence_codes:
+    counts = {}
+    seen = set()
+    for code in evidence_codes:
+        criterion, direction, strength = parse_evidence_code(code)
+        if criterion in seen:
+            raise ValueError(f"Criterion {criterion} applied more than once in {evidence_codes!r}")
+        seen.add(criterion)
+        counts[(direction, strength)] = counts.get((direction, strength), 0) + 1
+
+    def n(direction, strength):
+        return counts.get((direction, strength), 0)
+
+    pathogenic = _pathogenic_class(
+        n("Pathogenic", "Very_Strong"),
+        n("Pathogenic", "Strong"),
+        n("Pathogenic", "Moderate"),
+        n("Pathogenic", "Supporting"),
+    )
+    benign = _benign_class(
+        n("Benign", "Standalone"),
+        n("Benign", "Very_Strong"),
+        n("Benign", "Strong"),
+        n("Benign", "Moderate"),
+        n("Benign", "Supporting"),
+    )
+    if pathogenic and benign:
         return "VUS"
-
-    strengths = [ACMG_EVIDENCE_CODES.get(e) for e in evidence_codes]
-
-    pathogenic_very_strong = strengths.count("Pathogenic_Very_Strong")
-    pathogenic_strong = strengths.count("Pathogenic_Strong")
-    pathogenic_moderate = strengths.count("Pathogenic_Moderate")
-    pathogenic_supporting = strengths.count("Pathogenic_Supporting")
-
-    benign_standalone = strengths.count("Benign_Standalone")
-    benign_strong = strengths.count("Benign_Strong")
-    benign_moderate = strengths.count("Benign_Moderate")
-    benign_supporting = strengths.count("Benign_Supporting")
-
-    if pathogenic_very_strong >= 1 and (pathogenic_strong >= 1 or pathogenic_moderate >= 2):
-        return "Pathogenic"
-    if pathogenic_strong >= 2:
-        return "Pathogenic"
-    if pathogenic_strong == 1 and pathogenic_moderate >= 2:
-        return "Pathogenic"
-    if pathogenic_very_strong == 1 and pathogenic_moderate >= 1:
-        return "Likely Pathogenic"
-    if pathogenic_strong == 1 and pathogenic_moderate == 1:
-        return "Likely Pathogenic"
-    if pathogenic_moderate >= 3:
-        return "Likely Pathogenic"
-    if pathogenic_moderate == 2 and pathogenic_supporting >= 2:
-        return "Likely Pathogenic"
-
-    if benign_standalone >= 1:
-        return "Benign"
-    if benign_strong >= 2:
-        return "Benign"
-    if benign_strong == 1 and benign_supporting >= 1:
-        return "Likely Benign"
-    if benign_moderate >= 2:
-        return "Likely Benign"
-
-    return "VUS"
+    return pathogenic or benign or "VUS"
 
 
-def codes_in_segment(segment):
-    """Split one DNA candidate's evidence segment into individual codes.
+def records_in_segment(segment):
+    """Split one DNA candidate's evidence segment into per-record code lists.
 
-    A segment is normally a single comma-separated list of codes from one
-    erepo record (e.g. "PM2,PP3"). When more than one expert-panel record
-    matches the same candidate, `annotate_erepo.py` merges them with " | "
-    (e.g. "PM2,PP3 | BS1"); split those apart first so codes from every
-    matching record are pooled before filtering.
+    A segment is normally one comma-separated list of codes from a single
+    erepo record (e.g. "PM2,PP3"). When several erepo records match the same
+    candidate, `annotate_erepo.py` joins them with " | ", and its
+    pipe-sanitizing then rewrites that separator to " ; " (e.g.
+    "PM2_Supporting,PM1 ; PM2,PM1"). Both separators are accepted. Exact
+    duplicate records are collapsed.
     """
-    codes = []
-    for record in segment.split(" | "):
-        codes.extend(code.strip() for code in record.split(",") if code.strip())
-    return codes
+    records = []
+    for record in segment.replace(" | ", ";").split(";"):
+        codes = [code.strip() for code in record.split(",") if code.strip()]
+        if codes and codes not in records:
+            records.append(codes)
+    return records
 
 
 def filter_and_recalculate(evidence_segment):
     """Strip functional-assay evidence and recompute the ACMG classification.
 
-    Ported from `filter_and_recalculate` in the notebook cited in the module
-    docstring. Takes one DNA candidate's evidence-codes segment (see
-    `codes_in_segment`) and returns `(updated_classification,
-    updated_evidence_codes)`.
+    Takes one DNA candidate's evidence-codes segment and returns
+    `(updated_classification, updated_evidence_codes)`. Each erepo record in
+    the segment is classified separately (codes from different records are
+    never pooled, since that could count a criterion twice or mix criteria
+    applied for different diseases). If the records agree, that is the
+    classification; if they disagree, it is VUS. The returned evidence lists
+    each record's remaining codes, records separated by " ; ".
     """
-    if not evidence_segment:
+    remaining, classifications = recalculate_records(evidence_segment)
+    if not classifications:
         return "VUS", ""
+    classification = classifications[0] if len(set(classifications)) == 1 else "VUS"
+    return classification, " ; ".join(",".join(codes) for codes in remaining)
 
-    evidence_codes = codes_in_segment(evidence_segment)
-    filtered_codes = [code for code in evidence_codes if code not in FUNCTIONAL_EVIDENCE_CODES]
-    updated_classification = classify_acmg(filtered_codes) if filtered_codes else "VUS"
-    return updated_classification, ",".join(filtered_codes)
+
+def recalculate_records(evidence_segment):
+    """Return `(remaining_codes, classifications)`, one entry per erepo record.
+
+    `remaining_codes[i]` is record i's codes with functional-assay evidence
+    stripped; `classifications[i]` is `classify_acmg` of those codes.
+    """
+    remaining = [
+        [code for code in codes if parse_evidence_code(code)[0] not in FUNCTIONAL_CRITERIA]
+        for codes in records_in_segment(evidence_segment)
+    ]
+    return remaining, [classify_acmg(codes) for codes in remaining]
+
+
+def multi_record_candidates(evidence_series):
+    """Return `(multi_record, disagreeing)` candidate counts for the report.
+
+    `multi_record` counts DNA candidates matched by more than one distinct
+    erepo record; `disagreeing` counts those whose records' recalculated
+    classifications differ (and so were set to VUS).
+    """
+    multi_record = disagreeing = 0
+    for field in evidence_series:
+        for segment in field.split("|") if field else []:
+            _, classifications = recalculate_records(segment)
+            if len(classifications) > 1:
+                multi_record += 1
+                disagreeing += len(set(classifications)) > 1
+    return multi_record, disagreeing
 
 
 def recalculate_row(evidence_field):
@@ -325,15 +307,20 @@ def main(input, output, evidence_codes_col, classification_col):
         raise click.ClickException(f"Column {classification_col!r} not found in input")
 
     click.echo(f"Recalculated ClinGen classification for {len(df)} row(s).")
+    multi_record, disagreeing = multi_record_candidates(df[evidence_codes_col])
+    click.echo(
+        f"Candidates matched by more than one erepo record: {multi_record} "
+        f"({disagreeing} with disagreeing recalculated classifications, set to VUS)."
+    )
 
     click.echo("By recalculated classification (functional-assay evidence excluded):")
     for classification, count in classification_counts(df[CLASSIFICATION_COL]).sort_index().items():
         click.echo(f"  {classification}: {count}")
 
     click.echo(f"By unmodified classification ({classification_col}):")
-    for classification, count in classification_counts(
-        df[classification_col], empty_label="(no erepo match)"
-    ).sort_index().items():
+    for classification, count in (
+        classification_counts(df[classification_col], empty_label="(no erepo match)").sort_index().items()
+    ):
         click.echo(f"  {classification}: {count}")
 
     df.to_csv(output, sep="\t", index=False)

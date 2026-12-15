@@ -35,6 +35,7 @@ stop the script with an error rather than being silently ignored.
 """
 
 from pathlib import Path
+from typing import NamedTuple
 
 import click
 import pandas as pd
@@ -160,12 +161,17 @@ def classify_acmg(evidence_codes):
     Raises ValueError for an unrecognized code, or if the same criterion is
     applied more than once.
     """
+    return _classify_parsed([(code, parse_evidence_code(code)) for code in evidence_codes])
+
+
+def _classify_parsed(record):
+    """`classify_acmg` for a record of `(code, parse_evidence_code(code))` pairs."""
     counts = {}
     seen = set()
-    for code in evidence_codes:
-        criterion, direction, strength = parse_evidence_code(code)
+    for _, (criterion, direction, strength) in record:
         if criterion in seen:
-            raise ValueError(f"Criterion {criterion} applied more than once in {evidence_codes!r}")
+            codes = [code for code, _ in record]
+            raise ValueError(f"Criterion {criterion} applied more than once in {codes!r}")
         seen.add(criterion)
         counts[(direction, strength)] = counts.get((direction, strength), 0) + 1
 
@@ -213,97 +219,85 @@ def records_in_segment(segment):
     return records
 
 
-def filter_and_recalculate(evidence_segment, has_record=None):
-    """Strip assay and predictor evidence and recompute the ACMG classification.
+class CandidateResult(NamedTuple):
+    """One DNA candidate's recalculation (see `recalculate_candidate`)."""
 
-    Takes one DNA candidate's evidence-codes segment and returns
-    `(updated_classification, updated_evidence_codes)`. Each erepo record in
-    the segment is classified separately (codes from different records are
-    never pooled, since that could count a criterion twice or mix criteria
-    applied for different diseases). If the records agree, that is the
-    classification; if they disagree, it is VUS. The returned evidence lists
-    each record's remaining codes, records separated by " ; ".
+    classification: str
+    evidence: str
+    record_classifications: tuple
+    agrees_with_assertion: bool | None
+
+
+def recalculate_candidate(evidence_segment, assertion_segment=None):
+    """Strip assay and predictor evidence and recompute one candidate's classification.
+
+    Takes one DNA candidate's evidence-codes segment and, optionally, its
+    erepo Assertion segment. Each erepo record in the segment is classified
+    separately (codes from different records are never pooled, since that
+    could count a criterion twice or mix criteria applied for different
+    diseases). If the records agree, that is the classification; if they
+    disagree, it is VUS. The returned evidence lists each record's
+    remaining codes, records separated by " ; ".
 
     A segment with no evidence codes is VUS if the candidate has an erepo
-    record (`has_record`; ClinGen evaluated it but met no criteria) and
-    `("", "")` if it has none, so an unmatched candidate can't be mistaken
-    for one that recalculates to VUS. `has_record` defaults to whether the
-    segment is non-empty.
+    record (ClinGen evaluated it but met no criteria) and blank if it has
+    none, so an unmatched candidate can't be mistaken for one that
+    recalculates to VUS. A non-empty `assertion_segment` marks a record;
+    without one, a non-empty evidence segment does.
+
+    `record_classifications` holds each record's recalculated
+    classification. `agrees_with_assertion` checks the combining rules:
+    whether the records, classified with nothing stripped, give the same
+    set of classifications as ClinGen's assertions (None if there is no
+    assertion to compare with).
     """
-    if has_record is None:
-        has_record = bool(evidence_segment.strip())
-    remaining, classifications = recalculate_records(evidence_segment)
-    if not classifications:
-        return ("VUS" if has_record else ""), ""
-    classification = classifications[0] if len(set(classifications)) == 1 else "VUS"
-    return classification, " ; ".join(",".join(codes) for codes in remaining)
-
-
-def recalculate_records(evidence_segment, strip=True):
-    """Return `(remaining_codes, classifications)`, one entry per erepo record.
-
-    `remaining_codes[i]` is record i's codes with assay and predictor
-    evidence stripped (kept if `strip` is False); `classifications[i]` is
-    `classify_acmg` of those codes.
-    """
+    records = [[(code, parse_evidence_code(code)) for code in codes] for codes in records_in_segment(evidence_segment)]
     remaining = [
-        [code for code in codes if not strip or parse_evidence_code(code)[0] not in ASSAY_AND_PREDICTOR_CRITERIA]
-        for codes in records_in_segment(evidence_segment)
+        [(code, parsed) for code, parsed in record if parsed[0] not in ASSAY_AND_PREDICTOR_CRITERIA]
+        for record in records
     ]
-    return remaining, [classify_acmg(codes) for codes in remaining]
+    classifications = tuple(_classify_parsed(record) for record in remaining)
+
+    if assertion_segment is None:
+        has_record = bool(evidence_segment.strip())
+        assertions = set()
+    else:
+        assertions = {ASSERTION_LABELS.get(a.lower(), a) for a in _record_strings(assertion_segment)}
+        has_record = bool(assertions)
+
+    if not classifications:
+        classification = "VUS" if has_record else ""
+    else:
+        classification = classifications[0] if len(set(classifications)) == 1 else "VUS"
+
+    agrees = None
+    if assertions:
+        unstripped = {_classify_parsed(record) for record in records}
+        agrees = (unstripped or {"VUS"}) == assertions
+
+    evidence = " ; ".join(",".join(code for code, _ in record) for record in remaining)
+    return CandidateResult(classification, evidence, classifications, agrees)
 
 
-def multi_record_candidates(evidence_series):
-    """Return `(multi_record, disagreeing)` candidate counts for the report.
+def filter_and_recalculate(evidence_segment, assertion_segment=None):
+    """Return `(updated_classification, updated_evidence_codes)` for one candidate.
 
-    `multi_record` counts DNA candidates matched by more than one distinct
-    erepo record; `disagreeing` counts those whose records' recalculated
-    classifications differ (and so were set to VUS).
+    See `recalculate_candidate`.
     """
-    multi_record = disagreeing = 0
-    for field in evidence_series:
-        for segment in field.split("|") if field else []:
-            _, classifications = recalculate_records(segment)
-            if len(classifications) > 1:
-                multi_record += 1
-                disagreeing += len(set(classifications)) > 1
-    return multi_record, disagreeing
+    return recalculate_candidate(evidence_segment, assertion_segment)[:2]
 
 
-def assertion_agreement(evidence_series, assertion_series):
-    """Return `(agreeing, evaluated)` candidate counts for the report.
-
-    A check on `classify_acmg`: for each DNA candidate with an erepo
-    assertion (`evaluated`), classify each record's evidence with nothing
-    stripped and count the candidate as `agreeing` if the set of record
-    classifications equals the set of ClinGen's own assertions. Assertion
-    values not in `ASSERTION_LABELS` count as disagreeing.
-    """
-    agreeing = evaluated = 0
-    for evidence_field, assertion_field in zip(evidence_series, assertion_series):
-        for segment, assertion in zip(evidence_field.split("|"), assertion_field.split("|")):
-            assertions = {ASSERTION_LABELS.get(a.lower(), a) for a in _record_strings(assertion)}
-            if not assertions:
-                continue
-            evaluated += 1
-            _, classifications = recalculate_records(segment, strip=False)
-            agreeing += (set(classifications) or {"VUS"}) == assertions
-    return agreeing, evaluated
-
-
-def recalculate_row(evidence_field, assertion_field=None):
-    """Apply `filter_and_recalculate` to each "|"-delimited DNA candidate.
+def recalculate_row_candidates(evidence_field, assertion_field=None):
+    """Return a `CandidateResult` per "|"-delimited DNA candidate in a row.
 
     `assertion_field` is the row's erepo Assertion value, aligned with
-    `evidence_field` one segment per candidate; a non-empty assertion
-    segment marks a candidate as having an erepo record. Without it, a
-    candidate has a record if its evidence segment is non-empty.
+    `evidence_field` one segment per candidate.
 
     Raises ValueError if the two fields have different numbers of segments.
     """
     segments = evidence_field.split("|")
     if assertion_field is None:
-        has_records = [None] * len(segments)
+        assertions = [None] * len(segments)
     else:
         assertions = assertion_field.split("|")
         if len(assertions) != len(segments):
@@ -311,19 +305,33 @@ def recalculate_row(evidence_field, assertion_field=None):
                 f"Evidence codes {evidence_field!r} and assertion {assertion_field!r} "
                 "have different numbers of '|'-delimited candidates"
             )
-        has_records = [bool(assertion.strip()) for assertion in assertions]
-    classifications, evidence = zip(
-        *(filter_and_recalculate(segment, has_record) for segment, has_record in zip(segments, has_records))
-    )
-    return "|".join(classifications), "|".join(evidence)
+    return [recalculate_candidate(segment, assertion) for segment, assertion in zip(segments, assertions)]
+
+
+def recalculate_row(evidence_field, assertion_field=None):
+    """Return a row's `("|"-joined classifications, "|"-joined evidence)`."""
+    results = recalculate_row_candidates(evidence_field, assertion_field)
+    return "|".join(r.classification for r in results), "|".join(r.evidence for r in results)
+
+
+class Recalculation(NamedTuple):
+    """`compute_updated_classifications` output: the two new columns, plus
+    candidate counts for the stdout report."""
+
+    classification: pd.Series
+    evidence: pd.Series
+    multi_record: int  # candidates matched by more than one erepo record
+    disagreeing: int  # of those, records disagreeing after recalculation (set to VUS)
+    agreeing: int  # candidates whose unstripped evidence gives ClinGen's assertion
+    evaluated: int  # candidates with an assertion to compare with
 
 
 def compute_updated_classifications(df, evidence_codes_col, assertion_col=None):
-    """Return (classification_series, evidence_series) for `df`.
+    """Recalculate every row of `df` in one pass; return a `Recalculation`.
 
     `assertion_col`, if given, tells candidates with an erepo record but no
-    met evidence codes (VUS) from candidates with no record (blank); see
-    `recalculate_row`.
+    met evidence codes (VUS) from candidates with no record (blank), and
+    feeds the agreement counts (which are 0 without it).
 
     Raises ValueError if a named column isn't present in `df`.
     """
@@ -332,10 +340,28 @@ def compute_updated_classifications(df, evidence_codes_col, assertion_col=None):
             raise ValueError(f"Column {col!r} not found in input")
 
     assertions = df[assertion_col] if assertion_col is not None else [None] * len(df)
-    results = [recalculate_row(evidence, assertion) for evidence, assertion in zip(df[evidence_codes_col], assertions)]
-    classification = pd.Series([r[0] for r in results], index=df.index, dtype=object)
-    evidence = pd.Series([r[1] for r in results], index=df.index, dtype=object)
-    return classification, evidence
+    classifications, evidence = [], []
+    multi_record = disagreeing = agreeing = evaluated = 0
+    for evidence_field, assertion_field in zip(df[evidence_codes_col], assertions):
+        results = recalculate_row_candidates(evidence_field, assertion_field)
+        classifications.append("|".join(r.classification for r in results))
+        evidence.append("|".join(r.evidence for r in results))
+        for r in results:
+            if len(r.record_classifications) > 1:
+                multi_record += 1
+                disagreeing += len(set(r.record_classifications)) > 1
+            if r.agrees_with_assertion is not None:
+                evaluated += 1
+                agreeing += r.agrees_with_assertion
+
+    return Recalculation(
+        pd.Series(classifications, index=df.index, dtype=object),
+        pd.Series(evidence, index=df.index, dtype=object),
+        multi_record,
+        disagreeing,
+        agreeing,
+        evaluated,
+    )
 
 
 def classification_counts(series, empty_label=None):
@@ -374,23 +400,20 @@ def main(input, output, evidence_codes_col, classification_col):
     df = pd.read_csv(input, sep="\t", dtype=str, keep_default_na=False, engine="c")
 
     try:
-        df[CLASSIFICATION_COL], df[EVIDENCE_COL] = compute_updated_classifications(
-            df, evidence_codes_col, classification_col
-        )
+        result = compute_updated_classifications(df, evidence_codes_col, classification_col)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
+    df[CLASSIFICATION_COL], df[EVIDENCE_COL] = result.classification, result.evidence
 
     click.echo(f"Recalculated ClinGen classification for {len(df)} row(s).")
-    multi_record, disagreeing = multi_record_candidates(df[evidence_codes_col])
     click.echo(
-        f"Candidates matched by more than one erepo record: {multi_record} "
-        f"({disagreeing} with disagreeing recalculated classifications, set to VUS)."
+        f"Candidates matched by more than one erepo record: {result.multi_record} "
+        f"({result.disagreeing} with disagreeing recalculated classifications, set to VUS)."
     )
 
-    agreeing, evaluated = assertion_agreement(df[evidence_codes_col], df[classification_col])
-    percent = f" ({agreeing / evaluated:.1%})" if evaluated else ""
+    percent = f" ({result.agreeing / result.evaluated:.1%})" if result.evaluated else ""
     click.echo(
-        f"Check: with all evidence kept, {agreeing} of {evaluated} candidates with an erepo "
+        f"Check: with all evidence kept, {result.agreeing} of {result.evaluated} candidates with an erepo "
         f"assertion{percent} recalculate to ClinGen's own classification."
     )
 

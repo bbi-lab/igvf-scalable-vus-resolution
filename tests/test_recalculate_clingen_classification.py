@@ -5,13 +5,12 @@ from click.testing import CliRunner
 from src.recalculate_clingen_classification import (
     CLASSIFICATION_COL,
     EVIDENCE_COL,
-    assertion_agreement,
     classify_acmg,
     compute_updated_classifications,
     filter_and_recalculate,
     main,
-    multi_record_candidates,
     parse_evidence_code,
+    recalculate_candidate,
     recalculate_row,
     records_in_segment,
 )
@@ -118,12 +117,13 @@ def test_filter_and_recalculate_agreeing_records():
     assert filter_and_recalculate("BS1,BS2 ; BA1,BS3")[0] == "Benign"
 
 
-def test_multi_record_candidates():
-    series = pd.Series(["PM2_Supporting,PM1,PM5 ; PM2,PM1,PM5|BS1,BS2 ; BA1", "PS1,PS2", ""])
-    assert multi_record_candidates(series) == (2, 1)
+def test_compute_updated_classifications_counts_multi_record_candidates():
+    df = pd.DataFrame({"codes": ["PM2_Supporting,PM1,PM5 ; PM2,PM1,PM5|BS1,BS2 ; BA1", "PS1,PS2", ""]})
+    result = compute_updated_classifications(df, "codes")
+    assert (result.multi_record, result.disagreeing) == (2, 1)
 
 
-def test_assertion_agreement():
+def test_assertion_agreement_counts():
     evidence = pd.Series(
         [
             "PS1,PS2,PS3|BA1",  # Pathogenic agrees; Benign vs. asserted Likely Benign disagrees
@@ -140,12 +140,17 @@ def test_assertion_agreement():
             "Conflicting",
         ]
     )
-    assert assertion_agreement(evidence, assertions) == (3, 5)
+    result = compute_updated_classifications(
+        pd.DataFrame({"codes": evidence, "assertion": assertions}), "codes", "assertion"
+    )
+    assert (result.agreeing, result.evaluated) == (3, 5)
 
 
 def test_assertion_agreement_keeps_assay_and_predictor_evidence():
     # PS3 counts here: ClinGen's own assertion was made with it.
-    assert assertion_agreement(pd.Series(["PS1,PS3"]), pd.Series(["Pathogenic"])) == (1, 1)
+    result = recalculate_candidate("PS1,PS3", "Pathogenic")
+    assert result.classification == "VUS"
+    assert result.agrees_with_assertion is True
 
 
 def test_filter_and_recalculate_strips_assay_and_predictor_evidence():
@@ -193,7 +198,7 @@ def test_recalculate_row_misaligned_assertion_raises_value_error():
 
 def test_compute_updated_classifications_uses_assertion_column():
     df = pd.DataFrame({"codes": ["PS1,PS2", "", ""], "assertion": ["Pathogenic", "Uncertain Significance", ""]})
-    classification, evidence = compute_updated_classifications(df, "codes", "assertion")
+    classification, evidence, *_ = compute_updated_classifications(df, "codes", "assertion")
     assert list(classification) == ["Pathogenic", "VUS", ""]
     assert list(evidence) == ["PS1,PS2", "", ""]
 
@@ -204,7 +209,11 @@ def test_compute_updated_classifications_missing_assertion_column_raises_value_e
 
 
 def test_assertion_agreement_record_without_met_codes_is_vus():
-    assert assertion_agreement(pd.Series([""]), pd.Series(["Uncertain Significance"])) == (1, 1)
+    assert recalculate_candidate("", "Uncertain Significance").agrees_with_assertion is True
+
+
+def test_recalculate_candidate_without_assertion_has_no_agreement():
+    assert recalculate_candidate("PS1,PS2").agrees_with_assertion is None
 
 
 def test_compute_updated_classifications_missing_column_raises_value_error():
@@ -223,7 +232,7 @@ def test_compute_updated_classifications_adds_expected_series(tmp_path):
             ]
         }
     )
-    classification, evidence = compute_updated_classifications(
+    classification, evidence, *_ = compute_updated_classifications(
         df, "clingen_evidence_repository.Applied Evidence Codes (Met)"
     )
     assert list(classification) == ["Pathogenic", "VUS", ""]

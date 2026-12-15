@@ -134,8 +134,10 @@ def test_filter_and_recalculate_recomputes_from_remaining_evidence():
     assert classification == "Pathogenic"
 
 
-def test_filter_and_recalculate_empty_segment_is_vus():
-    assert filter_and_recalculate("") == ("VUS", "")
+def test_filter_and_recalculate_empty_segment_is_empty():
+    # No erepo record: left blank, not VUS, so it isn't mistaken for a
+    # ClinGen-evaluated variant that recalculates to VUS.
+    assert filter_and_recalculate("") == ("", "")
 
 
 def test_filter_and_recalculate_all_evidence_removed_is_vus():
@@ -144,12 +146,12 @@ def test_filter_and_recalculate_all_evidence_removed_is_vus():
 
 def test_recalculate_row_aligns_pipe_delimited_candidates():
     classifications, evidence = recalculate_row("PS1,PS2|PS3,BP4|")
-    assert classifications == "Pathogenic|VUS|VUS"
+    assert classifications == "Pathogenic|VUS|"
     assert evidence == "PS1,PS2||"
 
 
-def test_recalculate_row_empty_field_is_single_vus_candidate():
-    assert recalculate_row("") == ("VUS", "")
+def test_recalculate_row_empty_field_is_single_empty_candidate():
+    assert recalculate_row("") == ("", "")
 
 
 def test_compute_updated_classifications_missing_column_raises_value_error():
@@ -171,7 +173,7 @@ def test_compute_updated_classifications_adds_expected_series(tmp_path):
     classification, evidence = compute_updated_classifications(
         df, "clingen_evidence_repository.Applied Evidence Codes (Met)"
     )
-    assert list(classification) == ["Pathogenic", "VUS", "VUS"]
+    assert list(classification) == ["Pathogenic", "VUS", ""]
     assert list(evidence) == ["PS1,PS2", "", ""]
 
 

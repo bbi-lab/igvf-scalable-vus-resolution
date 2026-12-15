@@ -43,6 +43,7 @@ DEFAULT_EVIDENCE_CODES_COL = "clingen_evidence_repository.Applied Evidence Codes
 DEFAULT_ORIGINAL_CLASSIFICATION_COL = "clingen_evidence_repository.Assertion"
 CLASSIFICATION_COL = "Updated_Classification_ClinGen_repo"
 EVIDENCE_COL = "Updated_Evidence Codes_ClinGen_repo"
+NO_MATCH_LABEL = "(no erepo match)"
 
 
 # ACMG/AMP criteria (Richards et al. 2015, Tables 3-4) -> (direction, default
@@ -207,10 +208,14 @@ def filter_and_recalculate(evidence_segment):
     applied for different diseases). If the records agree, that is the
     classification; if they disagree, it is VUS. The returned evidence lists
     each record's remaining codes, records separated by " ; ".
+
+    A candidate with no erepo record (empty segment) returns `("", "")`, so
+    it can't be mistaken for one that ClinGen evaluated and that
+    recalculates to VUS.
     """
     remaining, classifications = recalculate_records(evidence_segment)
     if not classifications:
-        return "VUS", ""
+        return "", ""
     classification = classifications[0] if len(set(classifications)) == 1 else "VUS"
     return classification, " ; ".join(",".join(codes) for codes in remaining)
 
@@ -314,12 +319,14 @@ def main(input, output, evidence_codes_col, classification_col):
     )
 
     click.echo("By recalculated classification (functional-assay evidence excluded):")
-    for classification, count in classification_counts(df[CLASSIFICATION_COL]).sort_index().items():
+    for classification, count in (
+        classification_counts(df[CLASSIFICATION_COL], empty_label=NO_MATCH_LABEL).sort_index().items()
+    ):
         click.echo(f"  {classification}: {count}")
 
     click.echo(f"By unmodified classification ({classification_col}):")
     for classification, count in (
-        classification_counts(df[classification_col], empty_label="(no erepo match)").sort_index().items()
+        classification_counts(df[classification_col], empty_label=NO_MATCH_LABEL).sort_index().items()
     ):
         click.echo(f"  {classification}: {count}")
 

@@ -44,9 +44,12 @@ all of a candidate's records give the same classification, that is the
 result; if they disagree, the candidate is `VUS`. The remaining evidence is
 written per record, separated by `" ; "`.
 
-A candidate with no erepo match (empty segment) is treated as having no
-evidence and gets `VUS` / an empty evidence string, same as
-`filter_and_recalculate` on the notebook's `NaN` case.
+A candidate with no erepo match (empty segment) gets an empty
+classification and an empty evidence string. (The notebook's
+`filter_and_recalculate` returned `VUS` for its `NaN` case, which made an
+unmatched variant look like one ClinGen had evaluated. Downstream filters
+keep only non-null, non-`VUS` values, so the change doesn't alter which
+variants they select.)
 
 ### Corrections to the notebook logic
 
@@ -115,7 +118,6 @@ prints per-candidate classification counts
 two ways: by the newly recomputed `Updated_Classification_ClinGen_repo`
 column, and by the unmodified `--classification-col` column (erepo's own
 `Assertion` field, before this script's functional-assay filtering) --
-letting you compare how many candidates moved between categories. A
-candidate with no erepo match (empty segment in `--classification-col`) is
-reported as `(no erepo match)` rather than lumped in with `VUS`, since it
-never had an original classification to move away from.
+letting you compare how many candidates moved between categories. In both
+breakdowns a candidate with no erepo match (empty segment) is reported as
+`(no erepo match)` rather than lumped in with `VUS`.

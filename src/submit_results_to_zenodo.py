@@ -12,7 +12,9 @@ Unlike `submit_data_prerequisites_to_zenodo.py`, this script does not touch
 the record's metadata (title, description, license, related identifiers) --
 it's already correctly set from when the record was first created, and
 there's nothing about it that needs to change here. This script's only job
-is getting the files uploaded.
+is getting the files uploaded. The new version contains exactly the files in
+the manifest: every file the draft inherits from the previous version is
+deleted first, so a file left out of the manifest is left out of the version.
 
 ## Usage
 
@@ -44,7 +46,13 @@ from pathlib import Path
 
 import click
 
-from src.lib.zenodo_client import FileEntry, ZenodoClient, check_no_slashed_keys, render_manifest_summary
+from src.lib.zenodo_client import (
+    FileEntry,
+    ZenodoClient,
+    check_no_slashed_keys,
+    clear_draft_files,
+    render_manifest_summary,
+)
 
 ZENODO_HOSTS = {
     "sandbox": "https://sandbox.zenodo.org/api/",
@@ -202,12 +210,7 @@ def main(repo_root, host, deposition_id, create_new, execute, publish, skip_conf
 
     bucket_url = draft["links"]["bucket"]
 
-    existing_files = client.list_files(draft_id)
-    manifest_keys = {entry.key for entry in entries}
-    for f in existing_files:
-        if f["filename"] in manifest_keys:
-            click.echo(f"Removing existing {f['filename']} before re-upload...")
-            client.delete_file(draft_id, f["id"])
+    clear_draft_files(client, draft_id, {entry.key for entry in entries}, log=click.echo)
 
     for entry in entries:
         click.echo(f"Uploading {entry.key} ({entry.local_path.stat().st_size:,} bytes)...")

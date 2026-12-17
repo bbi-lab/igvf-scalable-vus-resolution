@@ -106,6 +106,26 @@ uploaded individually. Keys use `__` rather than `/` as the path separator
 (Zenodo's legacy upload API rejects a literal `/` in a filename) -- see
 "Where each file goes" in `docs/data_prerequisites_zenodo_manifest.md`.
 
+A new Zenodo version starts with a copy of the previous version's files.
+The script deletes all of them before uploading (`clear_draft_files()` in
+`src/lib/zenodo_client.py`, shared with `submit_results_to_zenodo.py`), so
+the new version contains exactly the files in the manifest: to drop a file
+from future versions, take it out of `build_file_manifest()`. The log names each
+inherited file it removes that isn't being uploaded again, so check that
+list in the draft before `--publish`. Published versions keep their files.
+
+The first version built this way drops three files that 2.0.0 carried
+forward:
+
+- `biobank__AoU-OR-estimates_2026-10-07.tsv.gz`, the biobank odds-ratio
+  table. Users now download it from the IGVF Data Portal (see
+  [`docs/biobank_analysis.md`](biobank_analysis.md)).
+- `Data_for_github.zip` and `Supplementary_Data.zip`, the record's
+  original contents (version 1, 2026-02-14), which 2.0.0 carried forward
+  unchanged without anyone choosing to. They don't follow this deposit's
+  `data/input/` layout, and the supplementary data has its own record.
+  They remain available in version 1.
+
 ## What this script does not decide for you
 
 It does not choose the file list -- that's `build_file_manifest()`, which
@@ -118,8 +138,8 @@ production's own public metadata instead of fabricating it.
 ## Retrying after a partial failure
 
 Re-running the same command is safe: `--execute` always re-derives the
-manifest and re-uploads every file (overwriting same-keyed files already in
-the draft), and metadata is a plain overwrite rather than an append (aside
+manifest, deletes every file already in the draft, and uploads every file
+again, and metadata is a plain overwrite rather than an append (aside
 from `related_identifiers`, which accumulates -- harmless duplicate entries
 if you re-run, but worth checking the draft before `--publish`). If a run
 fails partway through the upload loop, just re-run it; already-uploaded

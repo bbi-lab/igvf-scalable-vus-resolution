@@ -143,6 +143,35 @@ def render_manifest_summary(entries):
     return "\n".join(lines)
 
 
+def split_existing_files(existing_files, manifest_keys):
+    """Split a draft's inherited files into (replaced, dropped).
+
+    A new Zenodo version starts with a copy of the previous version's files.
+    `replaced` are those about to be uploaded again (their key is in the
+    manifest); `dropped` are those the new version won't have at all.
+    """
+    replaced = [f for f in existing_files if f["filename"] in manifest_keys]
+    dropped = [f for f in existing_files if f["filename"] not in manifest_keys]
+    return replaced, dropped
+
+
+def clear_draft_files(client, draft_id, manifest_keys, log=print):
+    """Delete every file in the draft before uploading the manifest.
+
+    Leaves the new version containing exactly the manifest's files: a file
+    left out of the manifest is left out of the version, instead of being
+    carried forward from the previous one. Logs each deleted file, naming
+    the dropped ones separately so they can be checked before publishing.
+    """
+    replaced, dropped = split_existing_files(client.list_files(draft_id), manifest_keys)
+    for f in replaced:
+        log(f"Removing existing {f['filename']} before re-upload...")
+        client.delete_file(draft_id, f["id"])
+    for f in dropped:
+        log(f"Removing {f['filename']} (carried over from the previous version, not in the manifest)...")
+        client.delete_file(draft_id, f["id"])
+
+
 def check_no_slashed_keys(entries):
     """Raise `ValueError` if any entry's key contains "/" -- see this module's
     docstring, quirk 1. Call this at the end of a manifest-building function."""

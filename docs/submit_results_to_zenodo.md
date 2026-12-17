@@ -35,6 +35,16 @@ regenerate them per [`docs/figures.md`](figures.md) /
 [`README.md`](../README.md)'s Section 2 if they're missing or stale before
 running this script.
 
+These are the only files the new version will contain. A new Zenodo version
+starts with a copy of the previous version's files, and the script deletes
+all of them before uploading (`clear_draft_files()` in
+`src/lib/zenodo_client.py`, shared with
+[`submit_data_prerequisites_to_zenodo.py`](submit_data_prerequisites_to_zenodo.md)).
+So to drop a file from future versions, take it out of `_STATIC_FILES`. The
+log names each inherited file it removes that isn't being uploaded again:
+check that list in the draft before `--publish`. Published versions keep
+their files.
+
 **Open question, worth confirming before a real run:** Supplementary Data 5
 and 6 each also have a `.xlsx.gz` form on disk (gzip-compressed, ~20%
 smaller, identical content). This manifest uses the plain `.xlsx` files, for
@@ -95,5 +105,5 @@ poetry run python -m src.submit_results_to_zenodo --host prod --execute --publis
 Large files (up to 225 MB here) over a flaky connection can still fail
 mid-upload even via the API -- if a run fails partway through, just re-run
 it; `create_new_version` resumes the existing draft rather than erroring
-(see `src/lib/zenodo_client.py`), and already-uploaded files are simply
-replaced on re-upload.
+(see `src/lib/zenodo_client.py`), deletes whatever the earlier run left in
+the draft, and uploads every file again.

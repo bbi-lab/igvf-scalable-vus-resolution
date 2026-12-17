@@ -13,6 +13,15 @@
   `docs/biobank_analysis.md`). `load_biobank_or_table.R` compares carrier
   counts numerically, since the new file writes zero as `0.0`, and names
   the download link when the file is missing.
+- **Zenodo uploaders** (`submit_data_prerequisites_to_zenodo.py` and
+  `submit_results_to_zenodo.py`, via `clear_draft_files()` in
+  `src/lib/zenodo_client.py`): a new version now contains exactly the files
+  in the manifest. The draft's files inherited from the previous version
+  are all deleted before uploading; previously, any not in the manifest
+  were silently carried forward. The next data-prerequisites version
+  therefore drops three files that 2.0.0 carried over: the biobank table
+  above, and `Data_for_github.zip` and `Supplementary_Data.zip`, the
+  record's original version-1 contents, kept by accident.
 
 ## v2.0.3 — 2026-10-19
 

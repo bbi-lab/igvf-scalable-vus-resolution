@@ -6,8 +6,10 @@ from src.lib.zenodo_client import (
     FileEntry,
     ZenodoClient,
     check_no_slashed_keys,
+    clear_draft_files,
     github_https_url,
     render_manifest_summary,
+    split_existing_files,
 )
 
 
@@ -139,3 +141,37 @@ def test_create_new_version_raises_if_draft_is_not_a_distinct_unpublished_versio
 
     with pytest.raises(Exception, match="unpublished new-version draft"):
         client.create_new_version("18637474")
+
+
+def test_split_existing_files_drops_everything_not_in_the_manifest():
+    existing = [
+        {"id": "1", "filename": "predictors__revel_hg38.tsv.gz"},
+        {"id": "2", "filename": "biobank__AoU-OR-estimates_2026-10-07.tsv.gz"},
+        {"id": "3", "filename": "Supplementary_Data.zip"},
+    ]
+
+    replaced, dropped = split_existing_files(existing, {"predictors__revel_hg38.tsv.gz"})
+
+    assert [f["id"] for f in replaced] == ["1"]
+    assert [f["id"] for f in dropped] == ["2", "3"]
+
+
+def test_clear_draft_files_deletes_every_inherited_file():
+    class FakeClient:
+        def __init__(self):
+            self.deleted = []
+
+        def list_files(self, draft_id):
+            assert draft_id == 42
+            return [{"id": "1", "filename": "kept.tsv.gz"}, {"id": "2", "filename": "old.zip"}]
+
+        def delete_file(self, draft_id, file_id):
+            self.deleted.append((draft_id, file_id))
+
+    client = FakeClient()
+    messages = []
+
+    clear_draft_files(client, 42, {"kept.tsv.gz"}, log=messages.append)
+
+    assert client.deleted == [(42, "1"), (42, "2")]
+    assert "not in the manifest" in messages[1] and "old.zip" in messages[1]

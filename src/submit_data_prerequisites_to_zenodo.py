@@ -17,7 +17,9 @@ LICENSE_AND_CITATIONS.md.
 - It does not decide which files belong in the archive -- that's
   `build_file_manifest()` below, which encodes the decisions recorded in
   docs/data_prerequisites_zenodo_manifest.md. Update both together if the
-  file list changes.
+  file list changes. The manifest is the whole list: every file the new
+  draft inherits from the previous version is deleted first, so a file left
+  out of the manifest is left out of the new version.
 - It does not fabricate deposit metadata (creators, affiliations, etc.).
   New-version mode inherits that automatically from the existing record
   (Zenodo copies the latest version's metadata into the new draft); `--new`
@@ -75,6 +77,7 @@ from src.lib.zenodo_client import (
     FileEntry,
     ZenodoClient,
     check_no_slashed_keys,
+    clear_draft_files,
     github_https_url,
     render_manifest_summary,
 )
@@ -403,12 +406,7 @@ def main(repo_root, mp2_public_source, host, deposition_id, create_new, execute,
         click.echo(f"Updating metadata on draft {draft_id}...")
         client.update_metadata(draft_id, metadata)
 
-        existing_files = client.list_files(draft_id)
-        manifest_keys = {entry.key for entry in entries}
-        for f in existing_files:
-            if f["filename"] in manifest_keys:
-                click.echo(f"Removing existing {f['filename']} before re-upload...")
-                client.delete_file(draft_id, f["id"])
+        clear_draft_files(client, draft_id, {entry.key for entry in entries}, log=click.echo)
 
         for entry in entries:
             click.echo(f"Uploading {entry.key} ({entry.local_path.stat().st_size:,} bytes)...")

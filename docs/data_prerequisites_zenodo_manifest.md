@@ -61,7 +61,6 @@ peer-reviewed publication's own citation once it's published.
 | MutPred2 training-variant source (public substitute, `wo_exclusive_hgmd_mp2_training_data.txt`) | No separate formal data license published, but MutPred2's own team built and hosts this file specifically to be freely redistributable — it deliberately excludes HGMD-exclusive variants "due to licensing restrictions" (per mutpred.mutdb.org), unlike the full training set. | Pejaver et al., "Inferring the molecular and phenotypic impact of amino acid variants with MutPred2," *Nat. Commun.* 11, 5918 (2020). |
 | `CHEK2_Gebbia_2024.xlsx` | CC0 1.0 Universal Public Domain Dedication (confirmed via MaveDB score set `urn:mavedb:00001205-a-1`'s license metadata). | Gebbia et al., "A missense variant effect map for the human tumour suppressor protein CHK2," *Am. J. Hum. Genet.* (2024). DOI: 10.1016/j.ajhg.2024.10.013. |
 | `cvfg_variants.0.tsv` (MaveDB-derived variant list) | Aggregated from ~83 public MaveDB score sets, each under its own license (commonly, but not universally, CC0). See `score_sets.tsv` for the dataset → MaveDB URN mapping and `Supplementary_Data_3.xlsx` for per-dataset curation metadata; consult the originating score set on mavedb.org for any dataset's specific license before redistributing it in isolation. | Cite MaveDB (Esposito et al., *Genome Biol.* 2019) and the original publication for each dataset used. |
-| `AoU-OR-estimates_2026-10-07.tsv.gz` | Derived, privacy-censored (counts ≤ 20 suppressed) aggregate odds-ratio statistics computed from All of Us Research Program data in its Researcher Workbench. | All of Us Research Program (researchallofus.org). |
 
 ## 3. Restricted-use files — NOT covered by the record's CC BY 4.0 license
 
@@ -79,4 +78,5 @@ don't assume the record's blanket license applies to them.
 | File | Why excluded |
 |---|---|
 | `clustering_variants_revel_training_overlap.csv.gz` | Proper REVEL-overlap filtering requires constructing this file yourself before using the pipeline; not redistributed here. |
+| `IGVFFI5542XRSO.tsv.gz` (biobank carrier odds-ratio table) | Neither the file nor its IGVF Data Portal dataset states a license, and it's derived from All of Us Research Program data, whose own policies govern sharing results. Download it from the IGVF Data Portal instead: <https://data.igvf.org/tabular-files/IGVFFI5542XRSO/> (dataset DOI `10.65695/IGVFDS1983QTWL`). Version 2.0.0 of this deposit included an earlier export of the same table, `biobank__AoU-OR-estimates_2026-10-07.tsv.gz`; later versions don't. |
 | SpliceAI VCFs, dbNSFP, ClinVar cache, gnomAD Hail table cache, GRCh38 reference FASTA, gnomAD v4.1 sites VCFs | Tens to hundreds of GB; generic, independently-hosted public reference resources not worth duplicating. |

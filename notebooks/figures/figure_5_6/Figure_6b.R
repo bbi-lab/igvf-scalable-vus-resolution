@@ -1,11 +1,9 @@
 # Figure 6b
 
-# Reads the biobank carrier odds-ratio table via load_biobank_or_table.R,
-# currently the checked-in All of Us stand-in
-# (data/input/biobank/AoU-OR-estimates_2026-10-07.tsv.gz). See
-# docs/biobank_analysis.md for the full workflow and why this will be
-# swapped back to a plain read_csv() against IGVFFI3804AVJR.csv.gz once a
-# fresh re-export of that file is available.
+# Reads the biobank carrier odds-ratio table via load_biobank_or_table.R:
+# IGVF Data Portal file IGVFFI5542XRSO
+# (data/input/biobank/IGVFFI5542XRSO.tsv.gz). See docs/biobank_analysis.md
+# for the full workflow and provenance.
 
 # Load libraries
 library(tidyverse)
@@ -44,7 +42,7 @@ nature_theme <- theme_linedraw() +
   )
 
 # Load main table
-or_df <- load_biobank_or_table("../../../data/input/biobank/AoU-OR-estimates_2026-10-07.tsv.gz")
+or_df <- load_biobank_or_table("../../../data/input/biobank/IGVFFI5542XRSO.tsv.gz")
 
 # Magic number: y-placement of the horizontal line separating the "pathogenic" and "benign" zones in this plot
 PATH_BENIGN_BOUNDARY <- 11.5

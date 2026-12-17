@@ -1,11 +1,9 @@
 # Extended Data Figure 2
 
-# Reads the biobank carrier odds-ratio table via load_biobank_or_table.R,
-# currently the checked-in All of Us stand-in
-# (data/input/biobank/AoU-OR-estimates_2026-10-07.tsv.gz). See
-# docs/biobank_analysis.md for the full workflow and why this will be
-# swapped back to a plain read_csv() against IGVFFI3804AVJR.csv.gz once a
-# fresh re-export of that file is available.
+# Reads the biobank carrier odds-ratio table via load_biobank_or_table.R:
+# IGVF Data Portal file IGVFFI5542XRSO
+# (data/input/biobank/IGVFFI5542XRSO.tsv.gz). See docs/biobank_analysis.md
+# for the full workflow and provenance.
 
 # Load libraries
 library(tidyverse)
@@ -57,12 +55,12 @@ nature_theme <- theme_linedraw() +
 # can overlay a Missense-only series on the aggregate ("All") one; every
 # other use below restricts back to Consequence == 'All' to stay unaffected.
 or_source_df <- load_biobank_or_table(
-  "../../../data/input/biobank/AoU-OR-estimates_2026-10-07.tsv.gz",
+  "../../../data/input/biobank/IGVFFI5542XRSO.tsv.gz",
   keep_consequence = TRUE
 )
 
 # TSC2_IGVF has a non-NA odds ratio only in the older 2026-10-06_merged
-# export; under the current 2026-10-07 export it is NA, like every other
+# export; under the current IGVFFI5542XRSO export it is NA, like every other
 # gene's <= 20-carrier ExCALIBR bins (see SHOW_LOW_CARRIER_STYLE below), so
 # flipping this on currently adds nothing but blank data. Off by default;
 # pairs with SHOW_LOW_CARRIER_STYLE = TRUE. Affects gene_groups_df,
@@ -342,7 +340,7 @@ SHOW_SAMPLE_SIZE_ANNOTATIONS <- FALSE
 # Off by default; set to TRUE to draw those points with a thinner, dashed
 # CI (point/marker size is unchanged -- see low_carrier below and
 # geom_errorbar()/geom_pointrange() further down). The current data source
-# (2026-10-07, see or_df above) blanks LogOR/LogOR_LI/LogOR_UI for every
+# (IGVFFI5542XRSO, see or_df above) blanks LogOR/LogOR_LI/LogOR_UI for every
 # low-carrier row, so turning this on currently has nothing to draw --
 # only the older 2026-10-06_merged export still carried real values there.
 SHOW_LOW_CARRIER_STYLE <- FALSE

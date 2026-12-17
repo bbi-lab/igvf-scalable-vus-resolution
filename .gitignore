@@ -78,11 +78,10 @@ data/input/mave_calibration/excalibr/*
 !data/input/mave_calibration/excalibr/fig4_data_oob.tar.gz
 !data/input/mave_calibration/excalibr/figure4_data.seed.json.gz
 
-# Checked in despite the blanket ignore: the current All of Us stand-in for
-# the biobank carrier odds-ratio table (see docs/biobank_analysis.md).
+# The biobank carrier odds-ratio table (IGVFFI5542XRSO.tsv.gz) is downloaded
+# from the IGVF Data Portal, not committed: see docs/biobank_analysis.md.
 data/input/biobank/*
 !data/input/biobank/.gitkeep
-!data/input/biobank/AoU-OR-estimates_2026-10-07.tsv.gz
 
 # Pinned AlphaMissense/REVEL predictor-score files -- hundreds of MB each,
 # deliberately never committed; provide your own copies locally (see

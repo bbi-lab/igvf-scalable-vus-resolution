@@ -169,7 +169,6 @@ _STATIC_FILES = [
         "predictors__supplementary_data_3_gene_entrez_ids.tsv",
         False,
     ),
-    ("data/input/biobank/AoU-OR-estimates_2026-10-07.tsv.gz", "biobank__AoU-OR-estimates_2026-10-07.tsv.gz", False),
     ("data/input/gnomAD/gnomad_with_ancestry_af.csv", "gnomAD__gnomad_with_ancestry_af.csv", True),
     ("data/input/gnomAD/vus_with_ancestry_af.csv", "gnomAD__vus_with_ancestry_af.csv", True),
     (

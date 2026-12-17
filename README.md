@@ -99,12 +99,12 @@ Committed to this repo (no action needed):
   MutPred2 side of the predictor training-overlap flags (see
   [`docs/build_training_variant_files.md`](docs/build_training_variant_files.md)).
 
-(The exCALIBR calibration files and the biobank carrier odds-ratio table
-are also already committed, but aren't needed until after Stage 1 and
-Stage 2 respectively — see their own sections,
-[Interim: ExCALIBR calibration](#interim-excalibr-calibration-external) and
-[Interim: Biobank carrier odds-ratio analysis](#interim-biobank-carrier-odds-ratio-analysis-external),
-for what each file is.)
+(The exCALIBR calibration files are also already committed, but aren't
+needed until after Stage 1 — see
+[Interim: ExCALIBR calibration](#interim-excalibr-calibration-external).
+The biobank carrier odds-ratio table isn't committed: download it before
+running Figure 2i, Figure 6b or Extended Data Figure 2 — see
+[Interim: Biobank carrier odds-ratio analysis](#interim-biobank-carrier-odds-ratio-analysis-external).)
 
 Not committed — you must populate, download, or build these yourself, all
 for Stage 1:
@@ -463,10 +463,13 @@ restrictions this codebase doesn't (and shouldn't) have a path to.
    access-restricted environment -- which computes carrier log-odds-ratios
    per gene/dataset against its cohort. Nothing in this repo can run or
    automate this step.
-3. The result is checked back into `data/input/biobank/` (currently
-   `AoU-OR-estimates_2026-10-07.tsv.gz`, a stand-in pending a long-term,
-   citable re-export of the same analysis) and consumed by the three
-   figures above via `src/lib/figures/load_biobank_or_table.R`.
+3. The result is released on the IGVF Data Portal (currently
+   [IGVFFI5542XRSO](https://data.igvf.org/tabular-files/IGVFFI5542XRSO/),
+   Biobank validation of variant classifications v1.2.0). Download it to
+   `data/input/biobank/IGVFFI5542XRSO.tsv.gz` (it isn't committed; see
+   [`docs/biobank_analysis.md`](docs/biobank_analysis.md#3-consuming-the-result-this-repo)
+   for the command). The three figures above read it via
+   `src/lib/figures/load_biobank_or_table.R`.
 
 See [`docs/biobank_analysis.md`](docs/biobank_analysis.md) for the full
 workflow.
@@ -715,8 +718,10 @@ alongside each.
   uncertain significance"** — https://doi.org/10.5281/zenodo.18637473
   (current version: https://doi.org/10.5281/zenodo.23484870). Input data
   this pipeline needs but doesn't check into GitHub (predictor scores, MAVE
-  data, biobank/ExCALIBR outputs), plus the paper's own figure/table source
-  files. See [`docs/data.md`](docs/data.md) for how each file fits into the
+  data, ExCALIBR outputs), plus the paper's own figure/table source files.
+  The biobank odds-ratio table isn't included; download it from the IGVF
+  Data Portal (see
+  [Interim: Biobank carrier odds-ratio analysis](#interim-biobank-carrier-odds-ratio-analysis-external)). See [`docs/data.md`](docs/data.md) for how each file fits into the
   pipeline, and that record's own `LICENSE_AND_CITATIONS.md` (mirrored at
   [`docs/data_prerequisites_zenodo_manifest.md`](docs/data_prerequisites_zenodo_manifest.md))
   for per-file licenses and citations -- not everything in this record is

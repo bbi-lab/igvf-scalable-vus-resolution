@@ -38,8 +38,8 @@ someone with Researcher Workbench access uploads the file from step 1,
 joins it against the All of Us cohort, and computes carrier log-odds-ratios
 (with 95% CI) per Dataset/Predictor × Grouping/Calibration × Group/Range
 bin, with carrier/control counts privacy-censored at ≤ 20. The result is
-downloaded back out as a TSV (`AoU-OR-estimates_<date>.tsv.gz`) in the
-Workbench's own column schema (`Dataset/Predictor`, `Grouping/Calibration`,
+exported as a TSV and released on the IGVF Data Portal (see section 3), in
+the Workbench's own column schema (`Dataset/Predictor`, `Grouping/Calibration`,
 `Group/Range`, `Consequence`, `LogOR`, `LogOR_LI`, `LogOR_UI`, `Carrier
 cases`, `Carrier controls`, `Total cases`, `Total controls`).
 
@@ -48,32 +48,44 @@ chain is documented, not as something to automate or re-run casually.
 
 ## 3. Consuming the result (this repo)
 
-The downloaded file is checked into `data/input/biobank/` -- currently
-`AoU-OR-estimates_2026-10-07.tsv.gz`. `src/lib/figures/load_biobank_or_table.R`
-translates that schema back into the column names/vocabulary
+The analysis's author (Yuriy Sverchkov, Mark Craven lab, UW Madison)
+releases the result on the IGVF Data Portal. The current release is
+**[IGVFFI5542XRSO](https://data.igvf.org/tabular-files/IGVFFI5542XRSO/)**
+("Biobank validation of variant classifications v1.2.0", released
+2026-11-06, MD5 `210a3c7f9d14d0f4c85e3592e5cef8dd`). It supersedes
+IGVFFI3804AVJR (v1.1.0), the file the three figure scripts originally read,
+which had a different column layout.
+
+The file isn't committed to this repo or included in its Zenodo
+data-prerequisites archive. Neither the file nor its portal dataset
+(DOI `10.65695/IGVFDS1983QTWL`) states a license, and it's derived from All
+of Us data, whose own policies govern sharing results. Download it into
+`data/input/biobank/` instead:
+
+```bash
+curl -L -o data/input/biobank/IGVFFI5542XRSO.tsv.gz \
+  https://api.data.igvf.org/tabular-files/IGVFFI5542XRSO/@@download/IGVFFI5542XRSO.tsv.gz
+md5 data/input/biobank/IGVFFI5542XRSO.tsv.gz   # Linux: md5sum
+# expect 210a3c7f9d14d0f4c85e3592e5cef8dd
+```
+
+To check for a newer release, open the record on the portal: its
+`superseded_by` field points at a newer file if one exists.
+
+`src/lib/figures/load_biobank_or_table.R` translates the file's schema back
+into the column names and vocabulary
 `Figure_2i.R`/`Figure_6b.R`/`Extended_Data_Figure_2.R` were originally
-written against (`Dataset`, `Gene`, `Classifier`, `Classification`, `LogOR`,
-`LogOR_LI`, `LogOR_UI`, `Cases with variants`), so those three scripts only
-need a `load_biobank_or_table(path)` call in place of a plain `read_csv()`.
-See that file's own comments for the exact vocabulary mapping and how
-privacy-censored carrier counts (`"<= 20"`) are handled.
+written against (`Dataset`, `Gene`, `Classifier`, `Classification`,
+`LogOR`, `LogOR_LI`, `LogOR_UI`, `Cases with variants`). That way the three
+scripts only need a `load_biobank_or_table(path)` call in place of a plain
+`read_csv()`. See that file's own comments for the exact vocabulary
+mapping and how privacy-censored carrier counts (`"≤ 20"`) are handled.
 
-## Why this is a stand-in, not the long-term source
+## Earlier versions of this table
 
-This same carrier odds-ratio analysis also has a stable, citable home:
-**`IGVFFI3804AVJR.csv.gz`**, an IGVF data-portal export (intended download:
-<https://data.igvf.org/tabular-files/IGVFFI3804AVJR/>) in a different
-column layout, which the three figure scripts were originally written to
-read directly. That export is currently unavailable pending a re-export (no
-working download URL as of this writing); once one exists, it'll be
-documented here, and the three figure scripts' `load_biobank_or_table()`
-calls should be swapped back to a plain `read_csv()` against it (each
-script's header comment says so). IGVF may publish its own re-export as a
-separate, independently citable Zenodo record once it exists -- that would
-be a different deposit from this project's own.
-
-Until then, the All of Us file above is the only available copy of this
-analysis and is checked into the repo rather than treated as something each
-user must separately obtain. It's also the file this project distributes in
-its own Zenodo data-prerequisites archive, since it's the one actually used
-to produce the published figures.
+Before IGVFFI5542XRSO was released, the figures read an export downloaded
+directly from the Researcher Workbench, `AoU-OR-estimates_2026-10-07.tsv.gz`.
+IGVFFI5542XRSO contains every row of that export with identical odds ratios,
+confidence intervals and carrier counts. Its 360 extra rows are mostly
+additional TP53 ExCALIBR datasets and empty bins, none of which the three
+figures plot. All three figures rendered from either file are identical.

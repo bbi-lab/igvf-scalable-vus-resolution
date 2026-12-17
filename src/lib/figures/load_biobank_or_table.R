@@ -1,16 +1,12 @@
 # Shared loader for the biobank-cohort odds-ratio table used by Figure 2i,
-# Figure 6b, and Extended Data Figure 4 (func_df/combined_points_plot_df/
-# predictor_plot_df/assay_plot_df). Pending a real IGVFFI3804AVJR.csv.gz
-# re-export from Zenodo, these three scripts instead read an AoU-only export
-# (data/input/biobank/AoU-OR-estimates_*.tsv.gz, optionally concatenated
-# with a supplemental per-dataset file like excalibr-TP53-OR-estimates_*.tsv.gz
-# -- see docs/data.md) that uses a different column layout and vocabulary.
-# This function translates it back to the original schema those three
-# scripts were written against (Dataset, Gene, Classifier, Classification,
-# LogOR, LogOR_LI, LogOR_UI, `Cases with variants`), so none of them need to
-# change beyond the read_csv() -> load_biobank_or_table() call itself. If a
-# real IGVFFI3804AVJR.csv.gz export becomes available again, point the
-# scripts back at read_csv() directly and retire this file.
+# Figure 6b, and Extended Data Figure 2. The table is IGVF Data Portal file
+# IGVFFI5542XRSO (data/input/biobank/IGVFFI5542XRSO.tsv.gz -- see
+# docs/biobank_analysis.md), which uses a different column layout and
+# vocabulary than the superseded IGVFFI3804AVJR.csv.gz those three scripts
+# were originally written against. This function translates it back to that
+# original schema (Dataset, Gene, Classifier, Classification, LogOR,
+# LogOR_LI, LogOR_UI, `Cases with variants`), so none of the scripts needed
+# to change beyond the read_csv() -> load_biobank_or_table() call itself.
 #
 # Expects the caller to have already loaded: dplyr, readr.
 
@@ -63,6 +59,15 @@ load_biobank_or_table <- function(path, keep_consequence = FALSE) {
     'Combined points' = 'Total points'
   )
 
+  if (!file.exists(path)) {
+    stop(
+      "Biobank odds-ratio table not found at ", path, ". It isn't committed: ",
+      "download IGVFFI5542XRSO.tsv.gz from ",
+      "https://data.igvf.org/tabular-files/IGVFFI5542XRSO/ into ",
+      "data/input/biobank/ (see docs/biobank_analysis.md).",
+      call. = FALSE
+    )
+  }
   df <- readr::read_tsv(path, show_col_types = FALSE)
   if (!keep_consequence) {
     df <- df %>% dplyr::filter(Consequence == 'All')
@@ -79,13 +84,21 @@ load_biobank_or_table <- function(path, keep_consequence = FALSE) {
       LogOR_UI = LogOR_UI,
       `p-value (Holm adjusted)` = `p-value (Holm adjusted)`,
       # `Carrier cases` is privacy-censored to the string "<= 20" whenever
-      # the true count is 1-20 (real zeros are left as "0", unambiguous and
+      # the true count is 1-20 (real zeros are left as "0.0", unambiguous and
       # not privacy-sensitive). Every script that reads this table only
       # ever uses `Cases with variants` for a `> 0` presence filter, never
       # the actual count -- so collapsing it to a 0/1 indicator on whether
-      # the raw string is literally "0" preserves that filter exactly
-      # without fabricating a fake number for the censored rows.
-      `Cases with variants` = dplyr::if_else(`Carrier cases` == '0', 0L, 1L),
+      # the count is exactly zero preserves that filter exactly without
+      # fabricating a fake number for the censored rows. Compared
+      # numerically, not as a string: IGVFFI5542XRSO writes counts as
+      # decimals ("0.0"), while the earlier All of Us export wrote
+      # integers ("0"). "<= 20" parses to NA here and falls through to 1;
+      # a blank count (an empty bin with no estimate) stays NA.
+      `Cases with variants` = dplyr::case_when(
+        is.na(`Carrier cases`) ~ NA_integer_,
+        suppressWarnings(as.numeric(`Carrier cases`)) == 0 ~ 0L,
+        TRUE ~ 1L
+      ),
       # Parsed approximate counts (censored -> 20) for descriptive sample-
       # size annotations only -- see parse_censored_count() above.
       `Carrier cases censored` = is_censored_count(`Carrier cases`),
@@ -96,8 +109,9 @@ load_biobank_or_table <- function(path, keep_consequence = FALSE) {
       # across every row of a given Dataset (every Classifier/Classification/
       # Consequence combination), unlike `Carrier cases`/`Carrier controls`
       # above (which vary by row and are privacy-censored). Never censored
-      # in this source file (checked all 3,454 rows), so a plain integer
-      # parse is enough -- no parse_censored_count()/is_censored_count().
+      # in IGVFFI5542XRSO (checked all 3,261 rows; blank only for the
+      # empty bins), so a plain integer parse is enough -- no
+      # parse_censored_count()/is_censored_count().
       `Total cases` = as.integer(`Total cases`),
       `Total controls` = as.integer(`Total controls`)
     )

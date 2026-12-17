@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Biobank odds-ratio table**: Figure 2i, Figure 6b and Extended Data
+  Figure 2 now read IGVF Data Portal file IGVFFI5542XRSO (Biobank
+  validation of variant classifications v1.2.0), which supersedes
+  IGVFFI3804AVJR. It contains every row of the All of Us export it
+  replaces (`AoU-OR-estimates_2026-10-07.tsv.gz`) with identical values,
+  and the three figures render identically from either. No license is
+  stated for it, so it's no longer committed or included in the Zenodo
+  data-prerequisites archive: download it from the portal (see
+  `docs/biobank_analysis.md`). `load_biobank_or_table.R` compares carrier
+  counts numerically, since the new file writes zero as `0.0`, and names
+  the download link when the file is missing.
+
 ## v2.0.3 — 2026-10-19
 
 Zenodo data publishing and a pipeline reproducibility fix. 4 commits.

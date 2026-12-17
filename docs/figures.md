@@ -87,10 +87,10 @@ them.
 
 ### 3. `Figure_2i.R` (separate from the notebook pipeline above)
 
-Same pattern as `Figure_6b.R` / `Extended_Data_Figure_4.R`: a plain Rscript
+Same pattern as `Figure_6b.R` / `Extended_Data_Figure_2.R`: a plain Rscript
 run via the `r-figures` Docker service, reading the biobank carrier
-odds-ratio table (currently the checked-in All of Us stand-in,
-`data/input/biobank/AoU-OR-estimates_2026-10-07.tsv.gz`, via
+odds-ratio table (IGVF Data Portal file IGVFFI5542XRSO, downloaded to
+`data/input/biobank/IGVFFI5542XRSO.tsv.gz`, via
 `load_biobank_or_table.R` -- see `docs/biobank_analysis.md` for the full
 workflow and provenance). Builds panel i's odds-ratio plot for the IGVF
 functional assays, excluding `TSC2_IGVF` since its RapGAP dataset is broken

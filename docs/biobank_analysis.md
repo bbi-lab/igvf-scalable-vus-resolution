@@ -56,15 +56,26 @@ releases the result on the IGVF Data Portal. The current release is
 IGVFFI3804AVJR (v1.1.0), the file the three figure scripts originally read,
 which had a different column layout.
 
-The file isn't committed to this repo or included in its Zenodo
-data-prerequisites archive. Neither the file nor its portal dataset
-(DOI `10.65695/IGVFDS1983QTWL`) states a license, and it's derived from All
-of Us data, whose own policies govern sharing results. Download it into
-`data/input/biobank/` instead:
+The file isn't committed to this repo. Get it from either of two places
+and save it as `data/input/biobank/IGVFFI5542XRSO.tsv.gz`:
+
+- **IGVF Data Portal** (portal dataset DOI `10.65695/IGVFDS1983QTWL`):
+
+  ```bash
+  curl -L -o data/input/biobank/IGVFFI5542XRSO.tsv.gz \
+    https://api.data.igvf.org/tabular-files/IGVFFI5542XRSO/@@download/IGVFFI5542XRSO.tsv.gz
+  ```
+
+- **Zenodo data-prerequisites archive**
+  (https://doi.org/10.5281/zenodo.18637473): download
+  `biobank__IGVFFI5542XRSO.tsv.gz` and rename it to
+  `data/input/biobank/IGVFFI5542XRSO.tsv.gz`, following the archive's
+  `__`-to-`/` naming rule (see the README's Data Availability section).
+  It's the same file, byte for byte.
+
+Either way, check the download:
 
 ```bash
-curl -L -o data/input/biobank/IGVFFI5542XRSO.tsv.gz \
-  https://api.data.igvf.org/tabular-files/IGVFFI5542XRSO/@@download/IGVFFI5542XRSO.tsv.gz
 md5 data/input/biobank/IGVFFI5542XRSO.tsv.gz   # Linux: md5sum
 # expect 210a3c7f9d14d0f4c85e3592e5cef8dd
 ```

@@ -7,9 +7,10 @@
   validation of variant classifications v1.2.0), which supersedes
   IGVFFI3804AVJR. It contains every row of the All of Us export it
   replaces (`AoU-OR-estimates_2026-10-07.tsv.gz`) with identical values,
-  and the three figures render identically from either. No license is
-  stated for it, so it's no longer committed or included in the Zenodo
-  data-prerequisites archive: download it from the portal (see
+  and the three figures render identically from either. It's no longer
+  committed: download it from the portal, or take it from the Zenodo
+  data-prerequisites archive, which carries it as
+  `biobank__IGVFFI5542XRSO.tsv.gz` in place of the All of Us export (see
   `docs/biobank_analysis.md`). `load_biobank_or_table.R` compares carrier
   counts numerically, since the new file writes zero as `0.0`, and names
   the download link when the file is missing.
@@ -19,9 +20,10 @@
   in the manifest. The draft's files inherited from the previous version
   are all deleted before uploading; previously, any not in the manifest
   were silently carried forward. The next data-prerequisites version
-  therefore drops three files that 2.0.0 carried over: the biobank table
-  above, and `Data_for_github.zip` and `Supplementary_Data.zip`, the
-  record's original version-1 contents, kept by accident.
+  therefore drops three files that 2.0.0 carried over: the All of Us
+  biobank export (replaced by IGVFFI5542XRSO, above), and
+  `Data_for_github.zip` and `Supplementary_Data.zip`, the record's
+  original version-1 contents, kept by accident.
 
 ## v2.0.3 — 2026-10-19
 

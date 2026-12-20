@@ -49,8 +49,8 @@ fetched/regenerated per checkout:
 
 | What | Where it goes | How to get it |
 |---|---|---|
-| `cvfg_variants.0.tsv` | `data/input/maves/` | Produced via `src/mavedb_scores.sql` (DB access) or `src/fetch_mavedb_scores.py` (public API) — see [Where `cvfg_variants.0.tsv` comes from](#where-cvfg_variants0tsv-comes-from) below. |
-| `IGVFFI5542XRSO.tsv.gz` | `data/input/biobank/` | Biobank carrier odds-ratio table, read by Figure 2i, Figure 6b and Extended Data Figure 2 only. Download it from the [IGVF Data Portal](https://data.igvf.org/tabular-files/IGVFFI5542XRSO/) — not redistributed here because no license is stated for it. See [`docs/biobank_analysis.md`](biobank_analysis.md#3-consuming-the-result-this-repo) for the download command. |
+| `cvfg_variants.0.tsv` | `data/input/maves/` | Produced via `src/mavedb_scores.sql` (DB access) or `src/fetch_mavedb_scores.py` (public API) — or taken from the Zenodo data-prerequisites archive (`maves__cvfg_variants.0.tsv`) — see [Where `cvfg_variants.0.tsv` comes from](#where-cvfg_variants0tsv-comes-from) below. |
+| `IGVFFI5542XRSO.tsv.gz` | `data/input/biobank/` | Biobank carrier odds-ratio table, read by Figure 2i, Figure 6b and Extended Data Figure 2 only. Download it from the [IGVF Data Portal](https://data.igvf.org/tabular-files/IGVFFI5542XRSO/), or take `biobank__IGVFFI5542XRSO.tsv.gz` from the [Zenodo data-prerequisites archive](https://doi.org/10.5281/zenodo.18637473) and save it as `data/input/biobank/IGVFFI5542XRSO.tsv.gz`. See [`docs/biobank_analysis.md`](biobank_analysis.md#3-consuming-the-result-this-repo) for both routes and the checksum. |
 | `AlphaMissense_hg38.tsv.gz` (+ `.tbi`), `revel_hg38.tsv.gz` (+ `.tbi`) | `data/input/predictors/` | Pinned, pipeline-ready copies of each predictor's full genome-wide score file (not a row-subset of either dataset), read by Step 16. Hundreds of MB each — provide your own copies rather than committing them. AlphaMissense: [Zenodo record 10813168](https://zenodo.org/records/10813168) (concept DOI `10.5281/zenodo.8208688`), the `gs://dm_alphamissense` Google Cloud Storage bucket, or `storage.googleapis.com/dm_alphamissense/AlphaMissense_hg38.tsv.gz` directly — used as downloaded, just needs a tabix index. REVEL: the [official downloads page](https://sites.google.com/site/revelgenomics/downloads) (`revel_with_transcript_ids.csv.zip`, v1.3) or its [Zenodo mirror](https://zenodo.org/records/7072866) — unlike AlphaMissense, this needs reformatting (reheadered, sorted, bgzipped into the extended `aaref`/`aaalt`/`ensembl_transcriptid` layout Step 16's `--revel-mode aa` requires) before tabix-indexing, not just re-indexing. Exact commands for both, run manually (nothing in this repo automates them): see `vendor/variant-annotation/docs/annotate_predictors.md`'s "Data file preparation" section. |
 | MutPred2 training-variant source (`build_training_variant_files.py --mutpred2-source`) | `data/input/predictors/` | Recommended: the publicly-available training-variant data MutPred2 itself publishes, linked from the [vpejaver/mutpred2](https://github.com/vpejaver/mutpred2) README's "Additional Notes", at [`wo_exclusive_hgmd_mp2_training_data.txt`](https://mutpred.mutdb.org/wo_exclusive_hgmd_mp2_training_data.txt). If you separately have access to the full MutPred2 training dataset, you can provide that instead for more complete training-overlap coverage. See [`docs/build_training_variant_files.md`](build_training_variant_files.md#getting-the-mutpred2-training-variant-source). |
 | REVEL training-overlap source (`build_training_variant_files.py --revel-source`) | `data/input/predictors/` | Optional — its provenance is unconfirmed (see "Where the predictor training-variant sources come from" below), so it isn't distributed; this project's own checkout keeps a local copy, gitignored, rather than committing or publishing it. If absent, the pipeline skips this one circularity check rather than failing. See [Running without a REVEL training-overlap source](build_training_variant_files.md#running-without-a-revel-training-overlap-source) for the expected format if you have a suitable source and want the check re-enabled. |
@@ -98,17 +98,19 @@ see [`docs/variant_annotation_pipeline.md`](variant_annotation_pipeline.md)):
   poetry run python -m src.fetch_mavedb_scores
   ```
 
-A Zenodo-hosted copy of `cvfg_variants.0.tsv` may be made available later for
-convenience; none exists yet, so regenerate it locally via one of the two
-routes above.
+Alternatively, take the copy in the [Zenodo data-prerequisites
+archive](https://doi.org/10.5281/zenodo.18637473), where it's named
+`maves__cvfg_variants.0.tsv`, and save it as
+`data/input/maves/cvfg_variants.0.tsv`.
 
 ### Where `mp2_annotations.csv.gz` comes from
 
 Our team ran MutPred2 to obtain annotations for the coding variants in
 this dataset. `mp2_annotations.csv.gz` and `mp2_gene_symbol_map.tsv` are
 committed directly (see [Bundled](#bundled-in-this-repo-no-action-needed)
-above) rather than regenerated per run. A Zenodo-hosted copy may be made
-available later for convenience.
+above) rather than regenerated per run. Copies are also in the [Zenodo
+data-prerequisites archive](https://doi.org/10.5281/zenodo.18637473), as
+`predictors__mp2_annotations.csv.gz` and `predictors__mp2_gene_symbol_map.tsv`.
 
 ### Where the predictor training-variant sources come from
 

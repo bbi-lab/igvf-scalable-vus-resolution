@@ -118,7 +118,8 @@ The first version built this way drops three files that 2.0.0 carried
 forward:
 
 - `biobank__AoU-OR-estimates_2026-10-07.tsv.gz`, the biobank odds-ratio
-  table. Users now download it from the IGVF Data Portal (see
+  table. `biobank__IGVFFI5542XRSO.tsv.gz`, the IGVF Data Portal release of
+  the same analysis, replaces it (see
   [`docs/biobank_analysis.md`](biobank_analysis.md)).
 - `Data_for_github.zip` and `Supplementary_Data.zip`, the record's
   original contents (version 1, 2026-02-14), which 2.0.0 carried forward

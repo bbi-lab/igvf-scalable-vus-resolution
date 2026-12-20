@@ -172,6 +172,7 @@ _STATIC_FILES = [
         "predictors__supplementary_data_3_gene_entrez_ids.tsv",
         False,
     ),
+    ("data/input/biobank/IGVFFI5542XRSO.tsv.gz", "biobank__IGVFFI5542XRSO.tsv.gz", False),
     ("data/input/gnomAD/gnomad_with_ancestry_af.csv", "gnomAD__gnomad_with_ancestry_af.csv", True),
     ("data/input/gnomAD/vus_with_ancestry_af.csv", "gnomAD__vus_with_ancestry_af.csv", True),
     (

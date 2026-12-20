@@ -102,8 +102,9 @@ Committed to this repo (no action needed):
 (The exCALIBR calibration files are also already committed, but aren't
 needed until after Stage 1 — see
 [Interim: ExCALIBR calibration](#interim-excalibr-calibration-external).
-The biobank carrier odds-ratio table isn't committed: download it before
-running Figure 2i, Figure 6b or Extended Data Figure 2 — see
+The biobank carrier odds-ratio table isn't committed: get it from the IGVF
+Data Portal or the [Zenodo data-prerequisites archive](#data-availability) before running
+Figure 2i, Figure 6b or Extended Data Figure 2 — see
 [Interim: Biobank carrier odds-ratio analysis](#interim-biobank-carrier-odds-ratio-analysis-external).)
 
 Not committed — you must populate, download, or build these yourself, all
@@ -466,7 +467,9 @@ restrictions this codebase doesn't (and shouldn't) have a path to.
 3. The result is released on the IGVF Data Portal (currently
    [IGVFFI5542XRSO](https://data.igvf.org/tabular-files/IGVFFI5542XRSO/),
    Biobank validation of variant classifications v1.2.0). Download it to
-   `data/input/biobank/IGVFFI5542XRSO.tsv.gz` (it isn't committed; see
+   `data/input/biobank/IGVFFI5542XRSO.tsv.gz` (it isn't committed, but is
+   also in the [Zenodo data-prerequisites archive](#data-availability) as
+   `biobank__IGVFFI5542XRSO.tsv.gz`; see
    [`docs/biobank_analysis.md`](docs/biobank_analysis.md#3-consuming-the-result-this-repo)
    for the command). The three figures above read it via
    `src/lib/figures/load_biobank_or_table.R`.
@@ -718,10 +721,8 @@ alongside each.
   uncertain significance"** — https://doi.org/10.5281/zenodo.18637473
   (current version: https://doi.org/10.5281/zenodo.23484870). Input data
   this pipeline needs but doesn't check into GitHub (predictor scores, MAVE
-  data, ExCALIBR outputs), plus the paper's own figure/table source files.
-  The biobank odds-ratio table isn't included; download it from the IGVF
-  Data Portal (see
-  [Interim: Biobank carrier odds-ratio analysis](#interim-biobank-carrier-odds-ratio-analysis-external)). See [`docs/data.md`](docs/data.md) for how each file fits into the
+  data, ExCALIBR outputs, the biobank odds-ratio table), plus the paper's
+  own figure/table source files. See [`docs/data.md`](docs/data.md) for how each file fits into the
   pipeline, and that record's own `LICENSE_AND_CITATIONS.md` (mirrored at
   [`docs/data_prerequisites_zenodo_manifest.md`](docs/data_prerequisites_zenodo_manifest.md))
   for per-file licenses and citations -- not everything in this record is

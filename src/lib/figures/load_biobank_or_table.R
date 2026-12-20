@@ -64,7 +64,10 @@ load_biobank_or_table <- function(path, keep_consequence = FALSE) {
       "Biobank odds-ratio table not found at ", path, ". It isn't committed: ",
       "download IGVFFI5542XRSO.tsv.gz from ",
       "https://data.igvf.org/tabular-files/IGVFFI5542XRSO/ into ",
-      "data/input/biobank/ (see docs/biobank_analysis.md).",
+      "data/input/biobank/, or take biobank__IGVFFI5542XRSO.tsv.gz from the ",
+      "Zenodo data-prerequisites archive (https://doi.org/10.5281/zenodo.18637473) ",
+      "and save it as data/input/biobank/IGVFFI5542XRSO.tsv.gz ",
+      "(see docs/biobank_analysis.md).",
       call. = FALSE
     )
   }

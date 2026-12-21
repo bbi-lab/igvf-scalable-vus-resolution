@@ -210,6 +210,18 @@ Directory: `notebooks/figures/figure_5_6/`. Two independent scripts, run separat
   `Supplementary_Data_5.xlsx` under `data/output/supplementary_data/` -- the
   same workbook the Extended Data Figures use; see `docs/mave_dataset_stats.md`
   for how it's built.
+- `Figure_5_discordance_table.R` -- the table of control discordance under
+  different denominators that replaces Fig 5b-c and 5e-f. It has one block of
+  rows for each of ClinVar (all variants), ClinVar (missense), ClinGen (all
+  variants) and ClinGen (missense), and a row for each predictor. Columns:
+  controls, controls reverted to VUS, discordant controls over all controls
+  and over determinate calls, and the PLP → BLB and BLB → PLP counts. Reads the
+  same `Supplementary_Data_5.xlsx` sheets and `Class_*` columns as the Fig 5
+  confusion matrices. Drawn with `grid` at real print size: 6.5" wide
+  (`TABLE_WIDTH_IN`) including 3 mm padding (`PAD_MM`), 7 pt Arial.
+  Writes `discordance_table.pdf`, `discordance_table.svg` (for Illustrator)
+  and `discordance_table.tsv` (the underlying counts) to
+  `data/output/figures/assets/figure_5/`.
 - `Figure_6b.R` -- Fig 6b's per-gene odds-ratio forest plot, faceted by points
   bin and disease group. Reads the biobank carrier odds-ratio table (see
   `docs/biobank_analysis.md`), same as `Figure_2i.R` above.
@@ -222,6 +234,11 @@ r-figures` in that section above.
 ### Steps
 
 ```bash
+# Figure_5_discordance_table.R: writes discordance_table.{pdf,svg,tsv}
+# to data/output/figures/assets/figure_5/.
+docker compose run --rm -w /usr/src/app/notebooks/figures/figure_5_6 \
+  r-figures Figure_5_discordance_table.R
+
 # Figure_6b.R: reads the biobank carrier odds-ratio table (see above).
 # Writes figure_6b.pdf/figure_6b.svg to data/output/figures/assets/figure_6/.
 docker compose run --rm -w /usr/src/app/notebooks/figures/figure_5_6 \

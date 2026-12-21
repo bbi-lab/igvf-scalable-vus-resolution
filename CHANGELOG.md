@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Figure 5**: new `notebooks/figures/figure_5_6/Figure_5_discordance_table.R`
+  draws a table of control discordance under different denominators, to
+  replace panels b-c and e-f. Rows cover ClinVar and ClinGen controls, over
+  all variants and missense only, for REVEL, AlphaMissense and MutPred2.
+  Columns give controls, controls reverted to VUS, discordant controls over
+  all controls and over determinate calls, and the PLP → BLB and BLB → PLP
+  counts. The table is 6.5" wide with padding, and is written as PDF, SVG and
+  TSV to `data/output/figures/assets/figure_5/`. See `docs/figures.md`.
 - **ClinGen reclassification** (`recalculate_clingen_classification.py`):
   run with no options, the script now uses the point system and requires
   a determinate ClinGen assertion (`--method points`,

@@ -2790,7 +2790,9 @@ def compute_clingen_evidence_repository_stats(checkpoint, chek2, controls_workbo
     into a determinate call on their own (see
     `docs/clingen_repo_am_sheet_population_mismatch.md`). `post_removal_
     originally_vus` counts how many of the post-removal population were in
-    that situation.
+    that situation. Since step 18 runs `recalculate_clingen_classification`
+    with `--require-determinate-assertion` (its default), this count is 0;
+    it stays as a check.
 
     Distinct DNA variants for these two counts are by simple genomic-
     coordinate dedup (`distinct_dna_variants`), not the notebook's fuller

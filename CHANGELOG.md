@@ -18,6 +18,19 @@
   option keeps 71 candidates as VUS that the point system would otherwise
   classify; on the analysis checkpoint the ClinGen control set is 533
   variants (427 PLP, 106 BLB), down from 547 under points alone.
+- **Docs**: new `docs/clingen_repo_am_sheet_population_mismatch.md`
+  explains the gap between the 533-variant ClinGen control set and each
+  predictor's `ClinGen_Repo_*_GeneSpecific` sheet (510 REVEL, 521
+  AlphaMissense, 219 MutPred2): training-variant exclusion and one
+  representative DNA variant per amino-acid change. A former cause, ClinGen
+  VUS entering the sheets, is recorded as resolved by
+  `--require-determinate-assertion`.
+- **Docs**: `docs/clingen_reclassification_ba1_bug.md` is now
+  `docs/clingen_control_recalculation.md`. It records the BA1 bug, the
+  alignment with Richards et al. 2015, and the decisions to use the point
+  system and to limit controls to ClinGen-determinate variants, with the
+  control counts, discordance and Figure 5f sensitivity and specificity of
+  each of six methods.
 - **ClinGen reclassification** (`recalculate_clingen_classification.py`):
   a new `--method points` option combines the remaining evidence codes
   with the point-based system of Tavtigian et al. 2020 instead of the

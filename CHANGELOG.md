@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Discordance statistics**: new `src/discordance_statistics.py` writes
+  `data/output/discordance_statistics.md`, a report of control discordance
+  under different denominators for ClinVar and ClinGen controls, by
+  predictor and by scope (all variants, missense, non-missense). It covers
+  discordance over all controls and over determinate calls, rates within
+  each control class, likelihood ratios with the posteriors they imply, the
+  Figure 5 metrics, and the raw confusion counts. Run by hand, not part of
+  the pipeline. See `docs/discordance_statistics.md`.
 - **Figure 5**: new `notebooks/figures/figure_5_6/Figure_5_discordance_table.R`
   draws a table of control discordance under different denominators, to
   replace panels b-c and e-f. Rows cover ClinVar and ClinGen controls, over

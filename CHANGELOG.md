@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **ClinGen reclassification** (`recalculate_clingen_classification.py`):
+  run with no options, the script now uses the point system and requires
+  a determinate ClinGen assertion (`--method points`,
+  `--require-determinate-assertion`), the configuration adopted for the
+  revised data. Use `--method richards` and
+  `--no-require-determinate-assertion` for the previous behavior. The
+  library functions keep their Richards, no-restriction defaults.
+- **ClinGen reclassification** (`recalculate_clingen_classification.py`):
+  a new `--require-determinate-assertion` option keeps every candidate
+  whose erepo assertion is Uncertain Significance as VUS, so removing assay
+  and predictor evidence can't turn a ClinGen VUS into a control. Step 18
+  of `scripts/variant_annotation_pipeline.sh` now runs with `--method
+  points --require-determinate-assertion`. On the v2 step-17 file the
+  option keeps 71 candidates as VUS that the point system would otherwise
+  classify; on the analysis checkpoint the ClinGen control set is 533
+  variants (427 PLP, 106 BLB), down from 547 under points alone.
+- **ClinGen reclassification** (`recalculate_clingen_classification.py`):
+  a new `--method points` option combines the remaining evidence codes
+  with the point-based system of Tavtigian et al. 2020 instead of the
+  Richards et al. 2015 rules. Supporting, moderate, strong and very strong
+  evidence score 1, 2, 4 and 8 points (negative for benign), and the total
+  sets the classification; BA1 stays stand-alone Benign. On the v2 step-17
+  file, 94.0% of candidates with an erepo assertion recalculate to ClinGen's
+  own classification with all evidence kept, compared with 90.1% under
+  Richards. With assay and predictor evidence stripped, Likely Benign
+  rises from 44 to 610 candidates, mostly records where BS2 outweighs
+  PM2_Supporting (see `docs/recalculate_clingen_classification.md`).
 - **Biobank odds-ratio table**: Figure 2i, Figure 6b and Extended Data
   Figure 2 now read IGVF Data Portal file IGVFFI5542XRSO (Biobank
   validation of variant classifications v1.2.0), which supersedes

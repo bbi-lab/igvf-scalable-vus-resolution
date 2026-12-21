@@ -14,10 +14,20 @@ reflects clinical/population evidence only:
   themselves (comma-separated), i.e. what the classification above was
   computed from.
 
-Evidence codes are combined with the ACMG/AMP rules of Richards et al. 2015
-(Table 5). This replaces the `classify_acmg` originally ported from
+Evidence codes are combined by one of two methods, chosen with --method:
+
+\b
+- points (default): the point-based system of Tavtigian et al. 2020, which ClinGen's
+  Sequence Variant Interpretation working group recommends. Supporting,
+  moderate, strong and very strong evidence score 1, 2, 4 and 8 points,
+  positive for pathogenic and negative for benign; the record's total sets
+  the classification (Pathogenic >= 10, Likely Pathogenic 6 to 9, VUS 0 to
+  5, Likely Benign -1 to -6, Benign <= -7). BA1 stays stand-alone Benign.
+- richards: the ACMG/AMP combining rules of Richards et al. 2015 (Table 5).
+
+Both replace the `classify_acmg` originally ported from
 notebooks/analysis/Integrated_variant_effect_dataset_pipeline.ipynb, which
-deviated from those rules (see docs/clingen_reclassification_ba1_bug.md).
+deviated from Richards' rules (see docs/clingen_control_recalculation.md).
 That notebook worked from a single flat erepo dump (one row per
 classification, evidence codes as one comma-separated string). The
 variant-annotation pipeline's `annotate_erepo.py` instead produces a
@@ -29,6 +39,18 @@ results with "|" in the same order. When a segment holds evidence from more
 than one matching erepo record, each record is classified separately; if
 the records disagree, the candidate is VUS. A candidate with no erepo
 record is left blank.
+
+By default (--require-determinate-assertion), only candidates ClinGen
+itself classified as Pathogenic, Likely Pathogenic, Likely Benign or Benign
+can come out determinate: a candidate with an "Uncertain Significance" erepo
+assertion is VUS whatever its remaining evidence gives, so removing assay
+and predictor evidence can't turn a ClinGen VUS into a control.
+--no-require-determinate-assertion classifies every candidate from its
+remaining evidence alone.
+
+The library functions below keep their own defaults (method="richards",
+require_determinate=False); only the command line defaults to points with
+determinate assertions required.
 
 Unrecognized evidence codes, or a criterion applied twice in one record,
 stop the script with an error rather than being silently ignored.
@@ -86,6 +108,23 @@ ASSERTION_LABELS = {
     "likely benign": "Likely Benign",
     "benign": "Benign",
 }
+
+# Point values for each strength (Tavtigian et al. 2020, Table 2), and the
+# lowest total each classification needs: Pathogenic >= 10, Likely
+# Pathogenic 6 to 9, VUS 0 to 5, Likely Benign -1 to -6, Benign <= -7.
+# Benign evidence scores negative points. BA1 has no points: it is
+# stand-alone.
+STRENGTH_POINTS = {"Supporting": 1, "Moderate": 2, "Strong": 4, "Very_Strong": 8}
+POINT_THRESHOLDS = [
+    (10, "Pathogenic"),
+    (6, "Likely Pathogenic"),
+    (0, "VUS"),
+    (-6, "Likely Benign"),
+]
+
+RICHARDS = "richards"
+POINTS = "points"
+METHODS = (RICHARDS, POINTS)
 
 # Criteria for functional-assay (PS3/BS3) and computational predictor
 # (PP3/BP4) evidence, stripped at any strength before reclassifying.
@@ -148,32 +187,41 @@ def _benign_class(ba, bvs, bs, bm, bp):
     return None
 
 
-def classify_acmg(evidence_codes):
-    """Combine one record's ACMG/AMP evidence codes into a classification.
+def evidence_points(counts):
+    """Tavtigian et al. 2020: total points for counts keyed by `(direction, strength)`.
 
-    Implements the combining rules of Richards et al. 2015 (Table 5). Each
-    criterion counts once at the strength it was applied. If the pathogenic
-    and benign evidence each meet a classification on their own, the
-    evidence is contradictory and the result is VUS. See
-    docs/clingen_reclassification_ba1_bug.md for how this differs from the
-    notebook implementation it replaces.
-
-    Raises ValueError for an unrecognized code, or if the same criterion is
-    applied more than once.
+    BA1 (strength "Standalone") scores no points; `_points_class` handles it.
     """
-    return _classify_parsed([(code, parse_evidence_code(code)) for code in evidence_codes])
+    return sum(
+        n * STRENGTH_POINTS[strength] * (1 if direction == "Pathogenic" else -1)
+        for (direction, strength), n in counts.items()
+        if strength in STRENGTH_POINTS
+    )
 
 
-def _classify_parsed(record):
-    """`classify_acmg` for a record of `(code, parse_evidence_code(code))` pairs."""
-    counts = {}
-    seen = set()
-    for _, (criterion, direction, strength) in record:
-        if criterion in seen:
-            codes = [code for code, _ in record]
-            raise ValueError(f"Criterion {criterion} applied more than once in {codes!r}")
-        seen.add(criterion)
-        counts[(direction, strength)] = counts.get((direction, strength), 0) + 1
+def _points_class(counts):
+    """Tavtigian et al. 2020: classification from the record's point total.
+
+    BA1 is stand-alone Benign whatever the other evidence, as in Tavtigian,
+    which leaves it outside the point scale. Pathogenic and benign points
+    offset each other, so contradictory evidence lands wherever its total
+    falls rather than being forced to VUS as in `_richards_class`.
+    """
+    if counts.get(("Benign", "Standalone")):
+        return "Benign"
+    points = evidence_points(counts)
+    for threshold, classification in POINT_THRESHOLDS:
+        if points >= threshold:
+            return classification
+    return "Benign"
+
+
+def _richards_class(counts):
+    """Richards et al. 2015, Table 5: classification from strength counts.
+
+    If the pathogenic and benign evidence each meet a classification on
+    their own, the evidence is contradictory and the result is VUS.
+    """
 
     def n(direction, strength):
         return counts.get((direction, strength), 0)
@@ -194,6 +242,47 @@ def _classify_parsed(record):
     if pathogenic and benign:
         return "VUS"
     return pathogenic or benign or "VUS"
+
+
+_CLASSIFIERS = {RICHARDS: _richards_class, POINTS: _points_class}
+
+
+def classify_acmg(evidence_codes, method=RICHARDS):
+    """Combine one record's ACMG/AMP evidence codes into a classification.
+
+    `method` is "richards" (Richards et al. 2015, Table 5; see
+    `_richards_class`) or "points" (Tavtigian et al. 2020; see
+    `_points_class`). Each criterion counts once at the strength it was
+    applied. See docs/clingen_control_recalculation.md for how the
+    Richards method differs from the notebook implementation it replaces.
+
+    Raises ValueError for an unrecognized code or method, or if the same
+    criterion is applied more than once.
+    """
+    return _classify_parsed([(code, parse_evidence_code(code)) for code in evidence_codes], method)
+
+
+def _strength_counts(record):
+    """Count a parsed record's criteria by `(direction, strength)`.
+
+    Raises ValueError if the same criterion is applied more than once.
+    """
+    counts = {}
+    seen = set()
+    for _, (criterion, direction, strength) in record:
+        if criterion in seen:
+            codes = [code for code, _ in record]
+            raise ValueError(f"Criterion {criterion} applied more than once in {codes!r}")
+        seen.add(criterion)
+        counts[(direction, strength)] = counts.get((direction, strength), 0) + 1
+    return counts
+
+
+def _classify_parsed(record, method=RICHARDS):
+    """`classify_acmg` for a record of `(code, parse_evidence_code(code))` pairs."""
+    if method not in _CLASSIFIERS:
+        raise ValueError(f"Unknown classification method {method!r}; expected one of {METHODS}")
+    return _CLASSIFIERS[method](_strength_counts(record))
 
 
 def _record_strings(segment):
@@ -226,9 +315,10 @@ class CandidateResult(NamedTuple):
     evidence: str
     record_classifications: tuple
     agrees_with_assertion: bool | None
+    vus_assertion_override: bool = False
 
 
-def recalculate_candidate(evidence_segment, assertion_segment=None):
+def recalculate_candidate(evidence_segment, assertion_segment=None, method=RICHARDS, require_determinate=False):
     """Strip assay and predictor evidence and recompute one candidate's classification.
 
     Takes one DNA candidate's evidence-codes segment and, optionally, its
@@ -249,14 +339,25 @@ def recalculate_candidate(evidence_segment, assertion_segment=None):
     classification. `agrees_with_assertion` checks the combining rules:
     whether the records, classified with nothing stripped, give the same
     set of classifications as ClinGen's assertions (None if there is no
-    assertion to compare with).
+    assertion to compare with). `method` is passed to `classify_acmg`.
+
+    With `require_determinate`, a candidate whose erepo assertions include
+    "Uncertain Significance" is VUS whatever its remaining evidence gives;
+    `vus_assertion_override` is True when this changed the result. The
+    erepo pipeline collapses identical assertions, so they can't be matched
+    to records one by one: any VUS assertion applies to the whole candidate.
+
+    Raises ValueError if `require_determinate` is set without an
+    `assertion_segment`.
     """
+    if require_determinate and assertion_segment is None:
+        raise ValueError("require_determinate needs the candidate's erepo assertion")
     records = [[(code, parse_evidence_code(code)) for code in codes] for codes in records_in_segment(evidence_segment)]
     remaining = [
         [(code, parsed) for code, parsed in record if parsed[0] not in ASSAY_AND_PREDICTOR_CRITERIA]
         for record in records
     ]
-    classifications = tuple(_classify_parsed(record) for record in remaining)
+    classifications = tuple(_classify_parsed(record, method) for record in remaining)
 
     if assertion_segment is None:
         has_record = bool(evidence_segment.strip())
@@ -270,28 +371,33 @@ def recalculate_candidate(evidence_segment, assertion_segment=None):
     else:
         classification = classifications[0] if len(set(classifications)) == 1 else "VUS"
 
+    override = require_determinate and "VUS" in assertions and classification not in ("", "VUS")
+    if override:
+        classification = "VUS"
+
     agrees = None
     if assertions:
-        unstripped = {_classify_parsed(record) for record in records}
+        unstripped = {_classify_parsed(record, method) for record in records}
         agrees = (unstripped or {"VUS"}) == assertions
 
     evidence = " ; ".join(",".join(code for code, _ in record) for record in remaining)
-    return CandidateResult(classification, evidence, classifications, agrees)
+    return CandidateResult(classification, evidence, classifications, agrees, override)
 
 
-def filter_and_recalculate(evidence_segment, assertion_segment=None):
+def filter_and_recalculate(evidence_segment, assertion_segment=None, method=RICHARDS, require_determinate=False):
     """Return `(updated_classification, updated_evidence_codes)` for one candidate.
 
     See `recalculate_candidate`.
     """
-    return recalculate_candidate(evidence_segment, assertion_segment)[:2]
+    return recalculate_candidate(evidence_segment, assertion_segment, method, require_determinate)[:2]
 
 
-def recalculate_row_candidates(evidence_field, assertion_field=None):
+def recalculate_row_candidates(evidence_field, assertion_field=None, method=RICHARDS, require_determinate=False):
     """Return a `CandidateResult` per "|"-delimited DNA candidate in a row.
 
     `assertion_field` is the row's erepo Assertion value, aligned with
-    `evidence_field` one segment per candidate.
+    `evidence_field` one segment per candidate. `method` and
+    `require_determinate` are passed to `recalculate_candidate`.
 
     Raises ValueError if the two fields have different numbers of segments.
     """
@@ -305,12 +411,15 @@ def recalculate_row_candidates(evidence_field, assertion_field=None):
                 f"Evidence codes {evidence_field!r} and assertion {assertion_field!r} "
                 "have different numbers of '|'-delimited candidates"
             )
-    return [recalculate_candidate(segment, assertion) for segment, assertion in zip(segments, assertions)]
+    return [
+        recalculate_candidate(segment, assertion, method, require_determinate)
+        for segment, assertion in zip(segments, assertions)
+    ]
 
 
-def recalculate_row(evidence_field, assertion_field=None):
+def recalculate_row(evidence_field, assertion_field=None, method=RICHARDS, require_determinate=False):
     """Return a row's `("|"-joined classifications, "|"-joined evidence)`."""
-    results = recalculate_row_candidates(evidence_field, assertion_field)
+    results = recalculate_row_candidates(evidence_field, assertion_field, method, require_determinate)
     return "|".join(r.classification for r in results), "|".join(r.evidence for r in results)
 
 
@@ -324,26 +433,36 @@ class Recalculation(NamedTuple):
     disagreeing: int  # of those, records disagreeing after recalculation (set to VUS)
     agreeing: int  # candidates whose unstripped evidence gives ClinGen's assertion
     evaluated: int  # candidates with an assertion to compare with
+    vus_assertion_overrides: int = 0  # determinate candidates set to VUS for a ClinGen VUS assertion
 
 
-def compute_updated_classifications(df, evidence_codes_col, assertion_col=None):
+def compute_updated_classifications(
+    df, evidence_codes_col, assertion_col=None, method=RICHARDS, require_determinate=False
+):
     """Recalculate every row of `df` in one pass; return a `Recalculation`.
 
     `assertion_col`, if given, tells candidates with an erepo record but no
     met evidence codes (VUS) from candidates with no record (blank), and
-    feeds the agreement counts (which are 0 without it).
+    feeds the agreement counts (which are 0 without it). `method` and
+    `require_determinate` are passed to `recalculate_candidate`.
 
-    Raises ValueError if a named column isn't present in `df`.
+    Raises ValueError if a named column isn't present in `df`, for an
+    unknown `method`, or if `require_determinate` is set without
+    `assertion_col`.
     """
+    if method not in METHODS:
+        raise ValueError(f"Unknown classification method {method!r}; expected one of {METHODS}")
+    if require_determinate and assertion_col is None:
+        raise ValueError("require_determinate needs an assertion column")
     for col in (evidence_codes_col, assertion_col):
         if col is not None and col not in df.columns:
             raise ValueError(f"Column {col!r} not found in input")
 
     assertions = df[assertion_col] if assertion_col is not None else [None] * len(df)
     classifications, evidence = [], []
-    multi_record = disagreeing = agreeing = evaluated = 0
+    multi_record = disagreeing = agreeing = evaluated = overrides = 0
     for evidence_field, assertion_field in zip(df[evidence_codes_col], assertions):
-        results = recalculate_row_candidates(evidence_field, assertion_field)
+        results = recalculate_row_candidates(evidence_field, assertion_field, method, require_determinate)
         classifications.append("|".join(r.classification for r in results))
         evidence.append("|".join(r.evidence for r in results))
         for r in results:
@@ -353,6 +472,7 @@ def compute_updated_classifications(df, evidence_codes_col, assertion_col=None):
             if r.agrees_with_assertion is not None:
                 evaluated += 1
                 agreeing += r.agrees_with_assertion
+            overrides += r.vus_assertion_override
 
     return Recalculation(
         pd.Series(classifications, index=df.index, dtype=object),
@@ -361,6 +481,7 @@ def compute_updated_classifications(df, evidence_codes_col, assertion_col=None):
         disagreeing,
         agreeing,
         evaluated,
+        overrides,
     )
 
 
@@ -396,20 +517,49 @@ def classification_counts(series, empty_label=None):
         "and feeds the stdout report's agreement check and before/after breakdown"
     ),
 )
-def main(input, output, evidence_codes_col, classification_col):
+@click.option(
+    "--method",
+    type=click.Choice(METHODS),
+    default=POINTS,
+    show_default=True,
+    help=(
+        "How to combine evidence codes: 'richards' (Richards et al. 2015 rules) or "
+        "'points' (Tavtigian et al. 2020 point system)"
+    ),
+)
+@click.option(
+    "--require-determinate-assertion/--no-require-determinate-assertion",
+    default=True,
+    show_default=True,
+    help=(
+        "Only candidates ClinGen classified as P, LP, LB or B can come out determinate; a candidate whose "
+        "erepo assertion is Uncertain Significance stays VUS. The --no- form classifies every candidate "
+        "from its remaining evidence alone"
+    ),
+)
+def main(input, output, evidence_codes_col, classification_col, method, require_determinate_assertion):
     df = pd.read_csv(input, sep="\t", dtype=str, keep_default_na=False, engine="c")
 
     try:
-        result = compute_updated_classifications(df, evidence_codes_col, classification_col)
+        result = compute_updated_classifications(
+            df, evidence_codes_col, classification_col, method, require_determinate_assertion
+        )
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
     df[CLASSIFICATION_COL], df[EVIDENCE_COL] = result.classification, result.evidence
 
-    click.echo(f"Recalculated ClinGen classification for {len(df)} row(s).")
+    method_name = {RICHARDS: "Richards et al. 2015 rules", POINTS: "Tavtigian et al. 2020 points"}[method]
+    click.echo(f"Recalculated ClinGen classification for {len(df)} row(s), with {method_name}.")
     click.echo(
         f"Candidates matched by more than one erepo record: {result.multi_record} "
         f"({result.disagreeing} with disagreeing recalculated classifications, set to VUS)."
     )
+
+    if require_determinate_assertion:
+        click.echo(
+            f"Candidates with a ClinGen VUS assertion kept as VUS although their remaining evidence is "
+            f"determinate: {result.vus_assertion_overrides}."
+        )
 
     percent = f" ({result.agreeing / result.evaluated:.1%})" if result.evaluated else ""
     click.echo(

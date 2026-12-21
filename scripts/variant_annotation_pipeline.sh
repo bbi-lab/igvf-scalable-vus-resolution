@@ -368,12 +368,14 @@ log_step 17 "Simplified consequence"
 "$CVFG_PROJECT_DIR/src/scripts/run_annotate_simplified_consequence.sh" /work/data/cvfg_variants.16.tsv /work/data/cvfg_variants.17.tsv
 }
 
-# Step 18: Recalculate ClinGen classification without assay or predictor evidence
+# Step 18: Recalculate ClinGen classification without assay or predictor evidence,
+# with the Tavtigian et al. 2020 point system, keeping ClinGen VUS as VUS
 # (Dockerized, from the CVFG pillar project -- see
 # src/scripts/run_recalculate_clingen_classification.sh there).
 step_18() {
 log_step 18 "Recalculate ClinGen classification without assay or predictor evidence"
-"$CVFG_PROJECT_DIR/src/scripts/run_recalculate_clingen_classification.sh" /work/data/cvfg_variants.17.tsv /work/data/cvfg_variants.18.tsv
+"$CVFG_PROJECT_DIR/src/scripts/run_recalculate_clingen_classification.sh" /work/data/cvfg_variants.17.tsv /work/data/cvfg_variants.18.tsv \
+  --method points --require-determinate-assertion
 }
 
 # Step 19: Flag variants (Dockerized, from the CVFG pillar project rather

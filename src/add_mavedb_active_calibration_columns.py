@@ -23,6 +23,20 @@ The `mavedb.requested_calibration.*` columns are optional: if entirely absent
 from the input, every row falls through to steps 2/3 as if no calibration had
 been requested for it.
 
+With `--requested-calibrations-file` (the same `score_sets.tsv` passed to
+step 11), two more rules apply, by each row's score set (the part of
+`variant_urn` before "#"):
+
+\b
+- `requested_calibration_urn` is "none": the row gets no active calibration
+  (all five columns blank), even if MaveDB has calibrations for it. Step 11
+  logs a "not found" warning for such rows, which can be ignored.
+- `requested_calibration_urn` is a calibration URN: every row of that score
+  set must carry it in `mavedb.requested_calibration.urn`. Step 11 leaves
+  that blank when the URN isn't among the score set's calibrations, and
+  without this check the row would silently fall back to another
+  calibration; instead the script stops with an error.
+
 Ported from `add_mavedb_active_calibration_columns.sh` in the sibling
 `variant-annotation` project.
 """
@@ -41,6 +55,24 @@ DEFAULT_OUTPUT_PREFIX = "mavedb.active_calibration"
 DEFAULT_PREFERRED_PRIMARY_CALIBRATION_NAMES = ("Fayer calibration", "Scott calibration")
 
 
+NO_CALIBRATION = "none"
+
+
+def load_requested_calibrations(path):
+    """Return `{score_set_urn: requested_calibration_urn}` from a score-sets TSV.
+
+    Blank `requested_calibration_urn` values are omitted. Raises ValueError
+    if either column is missing.
+    """
+    table = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
+    missing = [col for col in ("score_set_urn", "requested_calibration_urn") if col not in table.columns]
+    if missing:
+        raise ValueError(f"{path} is missing column(s): {', '.join(missing)}")
+    requested = table["requested_calibration_urn"].str.strip()
+    keep = requested != ""
+    return dict(zip(table.loc[keep, "score_set_urn"].str.strip(), requested[keep]))
+
+
 def _prefixed_columns(prefix):
     return [f"{prefix}.{field}" for field in FIELDS]
 
@@ -52,13 +84,19 @@ def select_active_calibration(
     requested_prefix=DEFAULT_REQUESTED_PREFIX,
     output_prefix=DEFAULT_OUTPUT_PREFIX,
     preferred_primary_calibration_names=DEFAULT_PREFERRED_PRIMARY_CALIBRATION_NAMES,
+    requested_calibrations=None,
+    variant_urn_col="variant_urn",
 ):
     """Return `(active_calibration_df, source)` for `df`.
 
+    `requested_calibrations` (see `load_requested_calibrations`) maps score
+    set URNs to the calibration requested for them, or to "none" for no
+    calibration; see the module docstring.
+
     `active_calibration_df` has one `{output_prefix}.{field}` column per
     `FIELDS` entry. `source` is a per-row Series of `"requested"`,
-    `"primary"`, or `"investigator_provided"`, indicating which calibration
-    was copied.
+    `"primary"`, `"investigator_provided"`, or `"none"`, indicating which
+    calibration was copied.
 
     Raises ValueError if any `primary_prefix.*`/`investigator_prefix.*`
     column is missing from `df`, or if only some of the `requested_prefix.*`
@@ -78,6 +116,24 @@ def select_active_calibration(
         missing = [col for col in requested_cols if col not in df.columns]
         raise ValueError(f"input has some but not all {requested_prefix}.* columns; missing: {', '.join(missing)}")
 
+    no_calibration = pd.Series(False, index=df.index)
+    if requested_calibrations:
+        if variant_urn_col not in df.columns:
+            raise ValueError(f"input is missing column {variant_urn_col!r}, needed to apply requested calibrations")
+        score_set = df[variant_urn_col].str.split("#").str[0]
+        pinned = score_set.map(requested_calibrations).fillna("")
+        no_calibration = pinned.str.lower() == NO_CALIBRATION
+        must_match = (pinned != "") & ~no_calibration
+        if must_match.any():
+            got = df[requested_cols[0]] if has_requested else pd.Series("", index=df.index)
+            bad = must_match & (got != pinned)
+            if bad.any():
+                bad_sets = ", ".join(sorted(f"{s} ({u})" for s, u in set(zip(score_set[bad], pinned[bad]))))
+                raise ValueError(
+                    f"{int(bad.sum())} row(s) lack the requested calibration for score set(s): {bad_sets}. "
+                    "Check that each URN is among the score set's MaveDB calibrations."
+                )
+
     if has_requested:
         use_requested = df[requested_cols[0]].str.len().gt(0)
     else:
@@ -87,6 +143,7 @@ def select_active_calibration(
     source = pd.Series("investigator_provided", index=df.index)
     source.loc[use_primary] = "primary"
     source.loc[use_requested] = "requested"
+    source.loc[no_calibration] = NO_CALIBRATION
 
     active = pd.DataFrame(index=df.index)
     for field, primary_col, investigator_col in zip(FIELDS, primary_cols, investigator_cols):
@@ -94,7 +151,7 @@ def select_active_calibration(
         if has_requested:
             requested_col = f"{requested_prefix}.{field}"
             values = values.where(~use_requested, df[requested_col])
-        active[f"{output_prefix}.{field}"] = values
+        active[f"{output_prefix}.{field}"] = values.where(~no_calibration, "")
 
     return active, source
 
@@ -135,6 +192,13 @@ def select_active_calibration(
     help="Primary-calibration name preferred over the investigator-provided calibration when no "
     "calibration was requested for a row; repeatable for more than one name",
 )
+@click.option(
+    "--requested-calibrations-file",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    help="Score-sets TSV with score_set_urn and requested_calibration_urn columns (the file step 11 "
+    "reads): enforces each requested URN, and gives score sets marked 'none' no active calibration",
+)
 def main(
     input,
     output,
@@ -143,10 +207,14 @@ def main(
     requested_prefix,
     output_prefix,
     preferred_primary_calibration_names,
+    requested_calibrations_file,
 ):
     df = pd.read_csv(input, sep="\t", dtype=str, keep_default_na=False, engine="c")
 
     try:
+        requested_calibrations = (
+            load_requested_calibrations(requested_calibrations_file) if requested_calibrations_file else None
+        )
         active, source = select_active_calibration(
             df,
             primary_prefix=primary_prefix,
@@ -154,6 +222,7 @@ def main(
             requested_prefix=requested_prefix,
             output_prefix=output_prefix,
             preferred_primary_calibration_names=preferred_primary_calibration_names,
+            requested_calibrations=requested_calibrations,
         )
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc

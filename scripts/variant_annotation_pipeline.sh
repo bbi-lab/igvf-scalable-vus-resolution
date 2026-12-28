@@ -218,7 +218,8 @@ log_step 12 "Fix known MaveDB functional-classification overrides"
 # src/scripts/run_add_mavedb_active_calibration_columns.sh there).
 step_13() {
 log_step 13 "Choose the active functional classification"
-"$CVFG_PROJECT_DIR/src/scripts/run_add_mavedb_active_calibration_columns.sh" /work/data/cvfg_variants.12.tsv /work/data/cvfg_variants.13.tsv
+"$CVFG_PROJECT_DIR/src/scripts/run_add_mavedb_active_calibration_columns.sh" /work/data/cvfg_variants.12.tsv /work/data/cvfg_variants.13.tsv \
+  --requested-calibrations-file /work/data/score_sets.tsv
 }
 
 # Step 14: Dataset names

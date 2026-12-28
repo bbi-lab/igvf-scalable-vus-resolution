@@ -37,6 +37,33 @@ been requested for it. Raises `click.ClickException` if the required
 columns are missing, or if only some of the `mavedb.requested_calibration.*`
 columns are present.
 
+### Pinned calibrations and "none"
+
+The pipeline's step 13 also passes `--requested-calibrations-file`, the same
+`score_sets.tsv` step 11 reads. Each row's score set is taken from
+`variant_urn` (the part before `#`), and two more rules apply:
+
+- `requested_calibration_urn` is `none`: the row gets no active calibration
+  (all five `mavedb.active_calibration.*` columns blank), even if MaveDB has
+  calibrations for the score set. BRCA2_IGVF uses this: it had no
+  calibration when the published analysis ran, and MaveDB has since gained
+  an ExCALIBR calibration for it. Step 11 logs a "Requested calibration none
+  not found" warning for these rows, which can be ignored.
+- `requested_calibration_urn` is a calibration URN: every row of that score
+  set must carry that URN in `mavedb.requested_calibration.urn`. Step 11
+  leaves the requested columns blank when the URN isn't among the score
+  set's calibrations (a deleted or mistyped calibration). Without this
+  check those rows would silently fall back to the primary or
+  investigator-provided calibration; with it, the script stops with an error
+  naming the score set.
+
+Pinning matters because MaveDB's primary and investigator-provided flags can
+change after an analysis is run. For the six IGVF score sets pinned in
+`score_sets.tsv` (BARD1, CTCF, G6PD, PALB2, RAD51D, XRCC2), the
+investigator-provided flag moved to newly submitted ExCALIBR calibrations,
+which would have replaced the "Investigator-provided functional classes"
+calibrations the published analysis used.
+
 Ported from `add_mavedb_active_calibration_columns.sh` in the sibling
 `variant-annotation` project (an awk script with the column names and
 priority logic above hard-coded); this version is a Dockerized Python/click
@@ -75,10 +102,11 @@ data those files live in rather than a committed repo file.
 | `--requested-prefix` | `mavedb.requested_calibration` | Column prefix for the optional requested-calibration columns |
 | `--output-prefix` | `mavedb.active_calibration` | Column prefix for the five columns this script writes |
 | `--preferred-primary-calibration-name` | `Fayer calibration`, `Scott calibration` | Primary-calibration name preferred over the investigator-provided calibration when no calibration was requested for a row; repeatable for more than one name |
+| `--requested-calibrations-file` | none | Score-sets TSV with `score_set_urn` and `requested_calibration_urn` columns: enforces each requested URN, and gives score sets marked `none` no active calibration (see above) |
 
 ## Stdout report
 
 After selecting, the script prints how many rows used each calibration
-source (`requested`, `primary`, `investigator_provided`), letting you sanity-check,
+source (`requested`, `primary`, `investigator_provided`, `none`), letting you sanity-check,
 e.g., that the requested-calibrations file is actually being picked up for
 the score sets it covers.

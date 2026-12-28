@@ -111,3 +111,60 @@ def test_main_cli_missing_column_is_click_exception(tmp_path):
 
     assert result.exit_code != 0
     assert "missing required column" in result.output
+
+
+def _with_urns(df, urns):
+    df["variant_urn"] = urns
+    return df
+
+
+def test_none_gives_no_active_calibration():
+    df = _with_urns(
+        _df([{"i_name": "ExCALIBR calibration", "i_urn": "urn:i", "i_label": "PS3 Strong (4)"}, {"i_name": "Other"}]),
+        ["urn:mavedb:00001263-a-2#1", "urn:mavedb:00000001-a-1#1"],
+    )
+    active, source = select_active_calibration(df, requested_calibrations={"urn:mavedb:00001263-a-2": "none"})
+    assert list(source) == ["none", "investigator_provided"]
+    assert (active.iloc[0] == "").all()
+    assert active["mavedb.active_calibration.name"].iloc[1] == "Other"
+
+
+def test_pinned_calibration_is_used():
+    df = _with_urns(
+        _df([{"r_urn": "urn:cal-v2", "r_name": "Investigator-provided functional classes", "i_name": "ExCALIBR"}]),
+        ["urn:mavedb:00001259-a-2#7"],
+    )
+    active, source = select_active_calibration(df, requested_calibrations={"urn:mavedb:00001259-a-2": "urn:cal-v2"})
+    assert list(source) == ["requested"]
+    assert active["mavedb.active_calibration.name"].iloc[0] == "Investigator-provided functional classes"
+
+
+def test_missing_pinned_calibration_raises():
+    # Step 11 leaves the requested columns blank when the URN isn't found;
+    # that must not fall back to another calibration.
+    df = _with_urns(_df([{"i_name": "ExCALIBR", "i_urn": "urn:i"}]), ["urn:mavedb:00001259-a-2#7"])
+    with pytest.raises(ValueError, match="00001259-a-2"):
+        select_active_calibration(df, requested_calibrations={"urn:mavedb:00001259-a-2": "urn:cal-v2"})
+
+
+def test_cli_requested_calibrations_file(tmp_path):
+    input_path, output_path, sets_path = tmp_path / "in.tsv", tmp_path / "out.tsv", tmp_path / "score_sets.tsv"
+    _with_urns(_df([{"i_name": "ExCALIBR", "i_urn": "urn:i"}]), ["urn:mavedb:00001263-a-2#1"]).to_csv(
+        input_path, sep="\t", index=False
+    )
+    pd.DataFrame(
+        {
+            "dataset_name": ["BRCA2_IGVF", "X"],
+            "score_set_urn": ["urn:mavedb:00001263-a-2", "urn:mavedb:00000001-a-1"],
+            "requested_calibration_urn": ["none", ""],
+        }
+    ).to_csv(sets_path, sep="\t", index=False)
+
+    result = CliRunner().invoke(
+        main, [str(input_path), str(output_path), "--requested-calibrations-file", str(sets_path)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "none: 1" in result.output
+    out = pd.read_csv(output_path, sep="\t", dtype=str, keep_default_na=False)
+    assert out["mavedb.active_calibration.name"].iloc[0] == ""
